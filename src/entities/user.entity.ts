@@ -1,0 +1,400 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  OneToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { AccountType, BadgeType, UserStatus, VerificationStatus } from './enums';
+import { Community, Lga, State, Ward } from './location.entity';
+import { Skill } from './category.entity';
+
+@Entity('users')
+export class User {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true, nullable: true })
+  email: string;
+
+  @Column({ unique: true, nullable: true })
+  phone: string;
+
+  @Column({ nullable: true })
+  passwordHash: string;
+
+  @Column()
+  fullName: string;
+
+  @Column({ nullable: true })
+  avatarUrl: string;
+
+  @Column({ type: 'enum', enum: AccountType, default: AccountType.WORKER })
+  accountType: AccountType;
+
+  @Column({ type: 'enum', enum: UserStatus, default: UserStatus.ACTIVE })
+  status: UserStatus;
+
+  @Column({ default: false })
+  emailVerified: boolean;
+
+  @Column({ default: false })
+  phoneVerified: boolean;
+
+  @Column({ default: false })
+  twoFactorEnabled: boolean;
+
+  @Column({ nullable: true })
+  twoFactorSecret: string;
+
+  @Column({ default: 50 })
+  trustScore: number;
+
+  @Column({ nullable: true })
+  socialProvider: string;
+
+  @Column({ nullable: true })
+  socialProviderId: string;
+
+  @Column({ nullable: true })
+  stateId: string;
+
+  @ManyToOne(() => State, { nullable: true })
+  @JoinColumn({ name: 'stateId' })
+  state: State;
+
+  @Column({ nullable: true })
+  lgaId: string;
+
+  @ManyToOne(() => Lga, { nullable: true })
+  @JoinColumn({ name: 'lgaId' })
+  lga: Lga;
+
+  @Column({ nullable: true })
+  wardId: string;
+
+  @ManyToOne(() => Ward, { nullable: true })
+  @JoinColumn({ name: 'wardId' })
+  ward: Ward;
+
+  @Column({ nullable: true })
+  communityId: string;
+
+  @ManyToOne(() => Community, { nullable: true })
+  @JoinColumn({ name: 'communityId' })
+  community: Community;
+
+  @Column({ default: false })
+  locationVerified: boolean;
+
+  @Column({ nullable: true })
+  locationVerifiedAt: Date;
+
+  @Column({ type: 'float', nullable: true })
+  latitude: number;
+
+  @Column({ type: 'float', nullable: true })
+  longitude: number;
+
+  @Column({ nullable: true })
+  lastLocationCheckAt: Date;
+
+  @OneToOne(() => WorkerProfile, (profile) => profile.user, { cascade: true })
+  workerProfile: WorkerProfile;
+
+  @OneToOne(() => ClientProfile, (profile) => profile.user, { cascade: true })
+  clientProfile: ClientProfile;
+
+  @OneToOne(() => Wallet, (wallet) => wallet.user, { cascade: true })
+  wallet: Wallet;
+
+  @OneToMany(() => VerificationBadge, (badge) => badge.user)
+  badges: VerificationBadge[];
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+@Entity('worker_profiles')
+export class WorkerProfile {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  userId: string;
+
+  @OneToOne(() => User, (user) => user.workerProfile, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column({ nullable: true })
+  headline: string;
+
+  @Column({ type: 'text', nullable: true })
+  bio: string;
+
+  @Column({ default: 0 })
+  yearsExperience: number;
+
+  @Column({ nullable: true })
+  hourlyRate: number;
+
+  @Column({ nullable: true })
+  availability: string;
+
+  @Column({ default: true })
+  isAvailable: boolean;
+
+  @Column({ default: 0 })
+  completedJobs: number;
+
+  @Column({ default: 0 })
+  totalEarnings: number;
+
+  @Column({ type: 'float', default: 0 })
+  averageRating: number;
+
+  @Column({ default: 0 })
+  reviewCount: number;
+
+  @OneToMany(() => WorkerSkill, (skill) => skill.worker)
+  skills: WorkerSkill[];
+
+  @OneToMany(() => PortfolioItem, (item) => item.worker)
+  portfolio: PortfolioItem[];
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+@Entity('client_profiles')
+export class ClientProfile {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  userId: string;
+
+  @OneToOne(() => User, (user) => user.clientProfile, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column({ nullable: true })
+  companyName: string;
+
+  @Column({ nullable: true })
+  companySize: string;
+
+  @Column({ nullable: true })
+  industry: string;
+
+  @Column({ nullable: true })
+  website: string;
+
+  @Column({ type: 'text', nullable: true })
+  about: string;
+
+  @Column({ default: 0 })
+  jobsPosted: number;
+
+  @Column({ default: 0 })
+  totalSpent: number;
+
+  @Column({ type: 'float', default: 0 })
+  averageRating: number;
+
+  @Column({ default: 0 })
+  reviewCount: number;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+@Entity('portfolio_items')
+export class PortfolioItem {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  workerId: string;
+
+  @ManyToOne(() => WorkerProfile, (worker) => worker.portfolio, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'workerId' })
+  worker: WorkerProfile;
+
+  @Column()
+  title: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ nullable: true })
+  imageUrl: string;
+
+  @Column({ nullable: true })
+  link: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+
+@Entity('skills')
+export class Skill {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  name: string;
+
+  @Column({ nullable: true })
+  categoryId: string;
+
+  @ManyToOne(() => Category, (category) => category.skills, { nullable: true })
+  @JoinColumn({ name: 'categoryId' })
+  category: Category;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+
+@Entity('worker_skills')
+export class WorkerSkill {
+  @Column()
+  workerId: string;
+
+  @Column()
+  skillId: string;
+
+  @ManyToOne(() => WorkerProfile, (worker) => worker.skills, { onDelete: 'CASCADE', primary: true })
+  @JoinColumn({ name: 'workerId' })
+  worker: WorkerProfile;
+
+  @ManyToOne(() => Skill, (skill) => skill.id, { onDelete: 'CASCADE', primary: true })
+  @JoinColumn({ name: 'skillId' })
+  skill: Skill;
+
+  @Column({ nullable: true })
+  level: string;
+
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+}
+
+@Entity('verification_badges')
+export class VerificationBadge {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  userId: string;
+
+  @ManyToOne(() => User, (user) => user.badges, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column({ type: 'enum', enum: BadgeType })
+  type: BadgeType;
+
+  @Column({ type: 'enum', enum: VerificationStatus, default: VerificationStatus.PENDING })
+  status: VerificationStatus;
+
+  @Column({ nullable: true })
+  documentUrl: string;
+
+  @Column({ type: 'text', nullable: true })
+  note: string;
+
+  @Column({ nullable: true })
+  verifiedAt: Date;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+@Entity('otps')
+export class Otp {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ nullable: true })
+  userId: string;
+
+  @ManyToOne(() => User, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column()
+  destination: string;
+
+  @Column()
+  codeHash: string;
+
+  @Column({ default: 'PHONE_VERIFICATION' })
+  purpose: string;
+
+  @Column()
+  expiresAt: Date;
+
+  @Column({ nullable: true })
+  consumedAt: Date;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+
+@Entity('wallets')
+export class Wallet {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  userId: string;
+
+  @OneToOne(() => User, (user) => user.wallet, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column({ default: 0 })
+  balance: number;
+
+  @Column({ default: 0 })
+  availableBalance: number;
+
+  @Column({ default: 'NGN' })
+  currency: string;
+
+  // Paystack transfer details
+  @Column({ nullable: true })
+  bankCode: string;
+
+  @Column({ nullable: true })
+  accountNumber: string;
+
+  @Column({ nullable: true })
+  accountName: string;
+
+  @Column({ nullable: true })
+  recipientCode: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}

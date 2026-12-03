@@ -1,0 +1,144 @@
+export enum AccountType {
+  WORKER = 'WORKER',
+  CLIENT = 'CLIENT',
+  BOTH = 'BOTH',
+  ADMIN = 'ADMIN',
+}
+
+export enum UserStatus {
+  ACTIVE = 'ACTIVE',
+  SUSPENDED = 'SUSPENDED',
+  DEACTIVATED = 'DEACTIVATED',
+}
+
+export enum VerificationStatus {
+  UNVERIFIED = 'UNVERIFIED',
+  PENDING = 'PENDING',
+  VERIFIED = 'VERIFIED',
+  REJECTED = 'REJECTED',
+}
+
+export enum BadgeType {
+  PHONE = 'PHONE',
+  EMAIL = 'EMAIL',
+  ID = 'ID',
+  ADDRESS = 'ADDRESS',
+  SKILL = 'SKILL',
+  BUSINESS = 'BUSINESS',
+}
+
+export enum CategoryType {
+  ARTISAN = 'ARTISAN',
+  DOMESTIC = 'DOMESTIC',
+  PROFESSIONAL = 'PROFESSIONAL',
+  MANUAL = 'MANUAL',
+  CREATIVE = 'CREATIVE',
+}
+
+export enum JobStatus {
+  DRAFT = 'DRAFT',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  OPEN = 'OPEN',
+  IN_PROGRESS = 'IN_PROGRESS',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+  REPORTED = 'REPORTED',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum JobVisibility {
+  STANDARD = 'STANDARD',
+  FEATURED = 'FEATURED',
+  URGENT = 'URGENT',
+  SPONSORED = 'SPONSORED',
+}
+
+export enum PaymentType {
+  FIXED = 'FIXED',
+  HOURLY = 'HOURLY',
+  NEGOTIABLE = 'NEGOTIABLE',
+}
+
+export enum ExperienceLevel {
+  ENTRY = 'ENTRY',
+  INTERMEDIATE = 'INTERMEDIATE',
+  EXPERT = 'EXPERT',
+}
+
+export enum ApplicationStatus {
+  SUBMITTED = 'SUBMITTED',
+  SHORTLISTED = 'SHORTLISTED',
+  INTERVIEW = 'INTERVIEW',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+  WITHDRAWN = 'WITHDRAWN',
+}
+
+export enum ExternalSource {
+  MANUAL = 'MANUAL',
+  JOBERMAN = 'JOBERMAN',
+  HOT_NIGERIAN_JOBS = 'HOT_NIGERIAN_JOBS',
+  OTHER = 'OTHER',
+}
+
+export enum TransactionType {
+  ESCROW_DEPOSIT = 'ESCROW_DEPOSIT',
+  ESCROW_RELEASE = 'ESCROW_RELEASE',
+  COMMISSION = 'COMMISSION',
+  WITHDRAWAL = 'WITHDRAWAL',
+  SUBSCRIPTION = 'SUBSCRIPTION',
+  FEATURED_LISTING = 'FEATURED_LISTING',
+  REFUND = 'REFUND',
+  DEPOSIT = 'DEPOSIT',
+}
+
+export enum TransactionStatus {
+  PENDING = 'PENDING',
+  SUCCESS = 'SUCCESS',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+}
+
+export enum SubscriptionPlan {
+  FREE = 'FREE',
+  PROFESSIONAL = 'PROFESSIONAL',
+  BUSINESS = 'BUSINESS',
+}
+
+export enum SubscriptionStatus {
+  ACTIVE = 'ACTIVE',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
+  PENDING = 'PENDING',
+}
+
+export enum MessageType {
+  TEXT = 'TEXT',
+  IMAGE = 'IMAGE',
+  VOICE = 'VOICE',
+  FILE = 'FILE',
+}
+
+export enum DisputeStatus {
+  OPEN = 'OPEN',
+  UNDER_REVIEW = 'UNDER_REVIEW',
+  RESOLVED = 'RESOLVED',
+  CLOSED = 'CLOSED',
+}
+
+export enum NotificationType {
+  JOB_ALERT = 'JOB_ALERT',
+  APPLICATION = 'APPLICATION',
+  MESSAGE = 'MESSAGE',
+  PAYMENT = 'PAYMENT',
+  REVIEW = 'REVIEW',
+  VERIFICATION = 'VERIFICATION',
+  SYSTEM = 'SYSTEM',
+}
+
+export enum ReportStatus {
+  OPEN = 'OPEN',
+  REVIEWED = 'REVIEWED',
+  DISMISSED = 'DISMISSED',
+  ACTIONED = 'ACTIONED',
+}

@@ -1,0 +1,207 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { ExperienceLevel, ExternalSource, JobStatus, JobVisibility, PaymentType } from './enums';
+import { Category } from './category.entity';
+import { Community, Lga, State, Ward } from './location.entity';
+import { User } from './user.entity';
+
+@Entity('jobs')
+export class Job {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  reference: string;
+
+  @Column()
+  clientId: string;
+
+  @ManyToOne(() => User, (user) => user.id, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'clientId' })
+  client: User;
+
+  @Column()
+  title: string;
+
+  @Column()
+  slug: string;
+
+  @Column({ type: 'text' })
+  description: string;
+
+  @Column()
+  categoryId: string;
+
+  @ManyToOne(() => Category, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'categoryId' })
+  category: Category;
+
+  @Column({ nullable: true })
+  subcategoryId: string;
+
+  @Column()
+  stateId: string;
+
+  @ManyToOne(() => State, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'stateId' })
+  state: State;
+
+  @Column()
+  lgaId: string;
+
+  @ManyToOne(() => Lga, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'lgaId' })
+  lga: Lga;
+
+  @Column({ nullable: true })
+  wardId: string;
+
+  @ManyToOne(() => Ward, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'wardId' })
+  ward: Ward;
+
+  @Column({ nullable: true })
+  communityId: string;
+
+  @ManyToOne(() => Community, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'communityId' })
+  community: Community;
+
+  @Column({ default: 10 })
+  radiusKm: number;
+
+  @Column({ nullable: true })
+  minBudget: number;
+
+  @Column({ nullable: true })
+  maxBudget: number;
+
+  @Column({ type: 'enum', enum: PaymentType, default: PaymentType.FIXED })
+  paymentType: PaymentType;
+
+  @Column({ default: false })
+  negotiable: boolean;
+
+  @Column({ type: 'enum', enum: ExperienceLevel, nullable: true })
+  experienceLevel: ExperienceLevel;
+
+  @Column({ default: 1 })
+  workersNeeded: number;
+
+  @Column({ nullable: true })
+  availability: string;
+
+  @Column({ nullable: true })
+  deadline: Date;
+
+  @Column({ nullable: true })
+  duration: string;
+
+  @Column({ type: 'enum', enum: JobStatus, default: JobStatus.DRAFT })
+  status: JobStatus;
+
+  @Column({ type: 'enum', enum: JobVisibility, default: JobVisibility.STANDARD })
+  visibility: JobVisibility;
+
+  @Column({ default: false })
+  isFeatured: boolean;
+
+  @Column({ default: false })
+  isUrgent: boolean;
+
+  @Column({ default: false })
+  isSponsored: boolean;
+
+  @Column({ nullable: true })
+  promotionExpiresAt: Date;
+
+  @Column({ type: 'enum', enum: ExternalSource, default: ExternalSource.MANUAL })
+  externalSource: ExternalSource;
+
+  @Column({ nullable: true })
+  externalId: string;
+
+  @Column({ nullable: true })
+  externalUrl: string;
+
+  @Column({ default: 0 })
+  viewCount: number;
+
+  @Column({ default: 0 })
+  applicationCount: number;
+
+  @OneToMany(() => JobSkill, (skill) => skill.job, { cascade: true })
+  skills: JobSkill[];
+
+  @OneToMany(() => JobAttachment, (attachment) => attachment.job, { cascade: true })
+  attachments: JobAttachment[];
+
+  @Column({ nullable: true })
+  publishedAt: Date;
+
+  @Column({ nullable: true })
+  completedAt: Date;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+@Entity('job_skills')
+export class JobSkill {
+  @Column()
+  jobId: string;
+
+  @Column()
+  skillId: string;
+
+  @ManyToOne(() => Job, (job) => job.skills, { onDelete: 'CASCADE', primary: true })
+  @JoinColumn({ name: 'jobId' })
+  job: Job;
+
+  @ManyToOne(() => Skill, { onDelete: 'CASCADE', primary: true })
+  @JoinColumn({ name: 'skillId' })
+  skill: Skill;
+
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+}
+
+@Entity('job_attachments')
+export class JobAttachment {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  jobId: string;
+
+  @ManyToOne(() => Job, (job) => job.attachments, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'jobId' })
+  job: Job;
+
+  @Column()
+  url: string;
+
+  @Column({ default: 'image' })
+  type: string;
+
+  @Column({ nullable: true })
+  name: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+```
+
+Need import Skill from category.entity; add.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
+cd backend && sed -i "s/import { Category } from '.\/category.entity';/import { Category, Skill } from '.\/category.entity';/" src/entities/job.entity.ts && grep -n "category.entity" src/entities/job.entity.ts
