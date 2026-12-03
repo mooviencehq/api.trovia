@@ -12,8 +12,20 @@ export class MatchingService {
     private readonly jobsService: JobsService,
   ) {}
 
+  recommendations(userId: string, limit = 10) {
+    return this.recommendedJobs(userId, limit);
+  }
+
+  candidates(_userId: string, _accountType: string, jobId: string, limit = 10) {
+    return this.workersForJob(jobId).then((workers) => workers.slice(0, limit));
+  }
+
+  activity(userId: string) {
+    return this.jobsForWorker(userId);
+  }
+
   async workersForJob(jobId: string) {
-    const job = await this.jobs.findOne({ where: { id: jobId }, relations: ['skills', 'skills.skill'] });
+    const job = await this.jobs.findOne({ where: { id: jobId }, relations: ['skills', 'skills.skill'] as any });
     if (!job) return [];
     const jobSkillIds = (job.skills || []).map((s: any) => s.skillId);
     const candidates = await this.users
@@ -47,7 +59,7 @@ export class MatchingService {
   async jobsForWorker(workerId: string, query: any = {}) {
     const worker = await this.users.findOne({
       where: { id: workerId },
-      relations: ['workerProfile', 'workerProfile.skills'],
+      relations: ['workerProfile', 'workerProfile.skills'] as any,
     });
     if (!worker) return { items: [], meta: { total: 0, page: 1, limit: 20, totalPages: 1 } };
 
@@ -89,7 +101,7 @@ export class MatchingService {
   async recommendedJobs(userId: string, limit = 10) {
     const worker = await this.users.findOne({
       where: { id: userId },
-      relations: ['workerProfile', 'workerProfile.skills'],
+      relations: ['workerProfile', 'workerProfile.skills'] as any,
     });
     const skillIds = (worker?.workerProfile?.skills || []).map((s: any) => s.skillId);
     const qb = this.jobs.createQueryBuilder('job')
@@ -105,23 +117,3 @@ export class MatchingService {
     return qb.orderBy('job.createdAt', 'DESC').take(limit).getMany();
   }
 }
-```
-
-Now messages service/module. Rewrite. Need MessageThread, Message. Let's update module.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && cat > src/messages/messages.module.ts <<'EOF'
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { Job, Message, MessageThread, User } from '../entities';
-import { MessagesController } from './messages.controller';
-import { MessagesService } from './messages.service';
-import { MessagesGateway } from './messages.gateway';
-
-@Module({
-  imports: [TypeOrmModule.forFeature([MessageThread, Message, User, Job])],
-  controllers: [MessagesController],
-  providers: [MessagesService, MessagesGateway],
-  exports: [MessagesService],
-})
-export class MessagesModule {}
-EOF
-echo done

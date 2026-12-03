@@ -4,7 +4,7 @@ import {
   JobStatus,
   JobVisibility,
   PaymentType,
-} from '@prisma/client';
+} from '../../entities';
 import { Type } from 'class-transformer';
 import {
   IsArray,

@@ -9,7 +9,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { ExperienceLevel, ExternalSource, JobStatus, JobVisibility, PaymentType } from './enums';
-import { Category } from './category.entity';
+import { Category, Skill } from './category.entity';
 import { Community, Lga, State, Ward } from './location.entity';
 import { User } from './user.entity';
 
@@ -165,11 +165,11 @@ export class JobSkill {
   @Column()
   skillId: string;
 
-  @ManyToOne(() => Job, (job) => job.skills, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => Job, (job) => job.skills, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'jobId' })
   job: Job;
 
-  @ManyToOne(() => Skill, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => Skill, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'skillId' })
   skill: Skill;
 
@@ -201,7 +201,3 @@ export class JobAttachment {
   @CreateDateColumn()
   createdAt: Date;
 }
-```
-
-Need import Skill from category.entity; add.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && sed -i "s/import { Category } from '.\/category.entity';/import { Category, Skill } from '.\/category.entity';/" src/entities/job.entity.ts && grep -n "category.entity" src/entities/job.entity.ts

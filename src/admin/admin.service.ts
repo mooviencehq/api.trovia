@@ -6,6 +6,7 @@ import {
   Dispute,
   ExternalFeed,
   Job,
+  JobStatus,
   PlatformSetting,
   Report,
   Skill,
@@ -60,7 +61,7 @@ export class AdminService {
       this.subscriptionsRepo.count({ where: { status: 'ACTIVE' as any } }),
     ]);
 
-    const revenue = await this.transactions
+    const revenue = await this.transactionsRepo
       .createQueryBuilder('t')
       .select('COALESCE(SUM(t.amount), 0)', 'total')
       .where('t.status = :status', { status: 'SUCCESS' })
@@ -105,7 +106,7 @@ export class AdminService {
     const total = await this.jobsRepo.count({ where });
     const items = await this.jobsRepo.find({
       where,
-      relations: ['client', 'category', 'state', 'lga'],
+      relations: ['client', 'category', 'state', 'lga'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -121,7 +122,7 @@ export class AdminService {
     const total = await this.transactionsRepo.count({ where });
     const items = await this.transactionsRepo.find({
       where,
-      relations: ['user', 'job'],
+      relations: ['user', 'job'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -130,11 +131,11 @@ export class AdminService {
   }
 
   async categories() {
-    return this.categoriesRepo.find({ order: { name: 'ASC' }, relations: ['children'] });
+    return this.categoriesRepo.find({ order: { name: 'ASC' }, relations: ['children'] as any });
   }
 
   async skills() {
-    return this.skillsRepo.find({ order: { name: 'ASC' }, relations: ['category'] });
+    return this.skillsRepo.find({ order: { name: 'ASC' }, relations: ['category'] as any });
   }
 
   async reports(query: AdminQueryDto) {
@@ -145,7 +146,7 @@ export class AdminService {
     const total = await this.reportsRepo.count({ where });
     const items = await this.reportsRepo.find({
       where,
-      relations: ['reporter'],
+      relations: ['reporter'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -161,12 +162,34 @@ export class AdminService {
     const total = await this.disputesRepo.count({ where });
     const items = await this.disputesRepo.find({
       where,
-      relations: ['openedBy', 'against', 'job'],
+      relations: ['openedBy', 'against', 'job'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });
     return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 } };
+  }
+
+  async updateUserStatus(id: string, dto: { status: UserStatus }) {
+    const user = await this.usersRepo.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+    user.status = dto.status;
+    return this.usersRepo.save(user);
+  }
+
+  async updateJob(id: string, dto: { status: JobStatus }) {
+    const job = await this.jobsRepo.findOne({ where: { id } });
+    if (!job) throw new NotFoundException('Job not found');
+    job.status = dto.status;
+    return this.jobsRepo.save(job);
+  }
+
+  async subscriptions() {
+    return this.subscriptionsRepo.find({ relations: ['user'] as any, order: { createdAt: 'DESC' } as any } as any);
+  }
+
+  async auditLogs(query: { page?: number; limit?: number }) {
+    return this.usersRepo.find({ order: { updatedAt: 'DESC' }, take: query.limit ?? 20, skip: ((query.page ?? 1) - 1) * (query.limit ?? 20) });
   }
 
   async feeds() {

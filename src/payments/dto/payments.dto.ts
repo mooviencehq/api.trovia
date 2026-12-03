@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { JobVisibility, SubscriptionPlan } from '@prisma/client';
+import { JobVisibility, SubscriptionPlan } from '../../entities';
 import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 export class InitializePaymentDto {
@@ -69,3 +69,8 @@ export class FeatureJobDto {
   @IsOptional()
   callbackUrl?: string;
 }
+
+export { InitializePaymentDto as FundWalletDto };
+export { SubscribeDto as CreateSubscriptionDto };
+export { FeatureJobDto as FeaturedListingDto };
+export { WithdrawDto as UpdateBankAccountDto };

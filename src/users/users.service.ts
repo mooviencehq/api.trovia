@@ -52,7 +52,7 @@ export class UsersService {
   ) {}
 
   async me(userId: string) {
-    const user = await this.users.findOne({ where: { id: userId }, relations: USER_RELATIONS });
+    const user = await this.users.findOne({ where: { id: userId }, relations: USER_RELATIONS as any });
     if (!user) throw new NotFoundException('User not found');
     const { passwordHash, twoFactorSecret, ...safe } = user as any;
     return safe;
@@ -73,7 +73,7 @@ export class UsersService {
         'community',
         'reviewsReceived',
         'reviewsReceived.reviewer',
-      ],
+      ] as any,
     });
     if (!user) throw new NotFoundException('User not found');
     const { passwordHash, twoFactorSecret, ...safe } = user as any;
@@ -137,7 +137,7 @@ export class UsersService {
 
     return this.workerProfiles.findOne({
       where: { userId },
-      relations: ['skills', 'skills.skill', 'portfolio'],
+      relations: ['skills', 'skills.skill', 'portfolio'] as any,
     });
   }
 
@@ -191,7 +191,7 @@ export class UsersService {
     return this.savedJobsRepo.find({
       where: { userId },
       order: { createdAt: 'DESC' },
-      relations: ['job', 'job.category', 'job.state', 'job.lga', 'job.community', 'job.client'],
+      relations: ['job', 'job.category', 'job.state', 'job.lga', 'job.community', 'job.client'] as any,
     });
   }
 
@@ -211,7 +211,7 @@ export class UsersService {
       where: { userId },
       order: { viewedAt: 'DESC' },
       take: 20,
-      relations: ['job', 'job.category', 'job.state', 'job.lga', 'job.community'],
+      relations: ['job', 'job.category', 'job.state', 'job.lga', 'job.community'] as any,
     }) as any;
   }
 
@@ -307,14 +307,3 @@ export class UsersService {
     };
   }
 }
-```
-
-Need import entities Application, Job, Notification. Add. Also `RecentlyViewed` import. Let's update imports.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && python3 - <<'PY'
-p='src/users/users.service.ts'
-s=open(p).read()
-s=s.replace("import { AccountType } from '../entities';","import { AccountType, Application, Job, Notification, RecentlyViewed } from '../entities';")
-s=s.replace("import { InjectRepository } from '@nestjs/typeorm';","import { InjectRepository } from '@nestjs/typeorm';\nimport { In } from 'typeorm';")
-open(p,'w').write(s)
-print("done")
-PY

@@ -54,11 +54,11 @@ export class SavedJob {
   @Column()
   jobId: string;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
   user: User;
 
-  @ManyToOne(() => Job, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => Job, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'jobId' })
   job: Job;
 
@@ -77,11 +77,11 @@ export class RecentlyViewed {
   @Column()
   jobId: string;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
   user: User;
 
-  @ManyToOne(() => Job, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => Job, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'jobId' })
   job: Job;
 

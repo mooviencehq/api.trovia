@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Application, ApplicationStatus, Job, JobStatus, User } from '../entities';
+import { AccountType, Application, ApplicationStatus, Job, JobStatus, User } from '../entities';
 import { ApplicationsQueryDto, CreateApplicationDto, UpdateApplicationDto } from './dto/applications.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -21,6 +21,22 @@ export class ApplicationsService {
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly notifications: NotificationsService,
   ) {}
+
+  apply(workerId: string, dto: CreateApplicationDto) {
+    return this.create(workerId, dto);
+  }
+
+  mine(workerId: string, status?: ApplicationStatus) {
+    return this.listForWorker(workerId, { status, page: 1, limit: 20, skip: 0 });
+  }
+
+  forJob(clientId: string, jobId: string, _accountType: string) {
+    return this.listForJob(clientId, jobId, { page: 1, limit: 20, skip: 0 });
+  }
+
+  findOne(workerId: string, id: string) {
+    return this.get(workerId, id);
+  }
 
   async create(workerId: string, dto: CreateApplicationDto) {
     const job = await this.jobs.findOne({ where: { id: dto.jobId } });
@@ -55,7 +71,7 @@ export class ApplicationsService {
       data: { jobId: job.id, applicationId: application.id },
     });
 
-    return this.applications.findOne({ where: { id: application.id }, relations: APP_RELATIONS });
+    return this.applications.findOne({ where: { id: application.id }, relations: APP_RELATIONS as any });
   }
 
   async listForWorker(workerId: string, query: ApplicationsQueryDto) {
@@ -64,7 +80,7 @@ export class ApplicationsService {
     const total = await this.applications.count({ where });
     const items = await this.applications.find({
       where,
-      relations: APP_RELATIONS,
+      relations: APP_RELATIONS as any,
       order: { createdAt: 'DESC' },
       skip: query.skip,
       take: query.limit,
@@ -80,7 +96,7 @@ export class ApplicationsService {
     const total = await this.applications.count({ where });
     const items = await this.applications.find({
       where,
-      relations: APP_RELATIONS,
+      relations: APP_RELATIONS as any,
       order: { createdAt: 'DESC' },
       skip: query.skip,
       take: query.limit,
@@ -89,7 +105,7 @@ export class ApplicationsService {
   }
 
   async get(clientId: string, id: string) {
-    const application = await this.applications.findOne({ where: { id }, relations: APP_RELATIONS });
+    const application = await this.applications.findOne({ where: { id }, relations: APP_RELATIONS as any });
     if (!application) throw new NotFoundException('Application not found');
     const job = await this.jobs.findOne({ where: { id: application.jobId } });
     if (!job || job.clientId !== clientId) throw new ForbiddenException('Not your application');
@@ -104,11 +120,21 @@ export class ApplicationsService {
     if (dto.coverLetter !== undefined) application.coverLetter = dto.coverLetter;
     if (dto.proposedAmount !== undefined) application.proposedAmount = dto.proposedAmount;
     await this.applications.save(application);
-    return this.applications.findOne({ where: { id }, relations: APP_RELATIONS });
+    return this.applications.findOne({ where: { id }, relations: APP_RELATIONS as any });
   }
 
-  async updateStatus(clientId: string, id: string, dto: UpdateApplicationDto) {
-    const application = await this.applications.findOne({ where: { id }, relations: ['job'] });
+  async updateStatus(
+    clientId: string,
+    accountTypeOrId: AccountType | string,
+    idOrDto?: string | UpdateApplicationDto,
+    dtoArg?: UpdateApplicationDto,
+  ) {
+    const id =
+      typeof idOrDto === 'string' ? idOrDto : accountTypeOrId;
+    const dto =
+      dtoArg ??
+      (typeof idOrDto === 'object' ? idOrDto : { status: undefined });
+    const application = await this.applications.findOne({ where: { id }, relations: ['job'] as any });
     if (!application) throw new NotFoundException('Application not found');
     const job = await this.jobs.findOne({ where: { id: application.jobId } });
     if (!job || job.clientId !== clientId) throw new ForbiddenException('Not your job');
@@ -127,7 +153,7 @@ export class ApplicationsService {
       data: { jobId: job.id, applicationId: application.id },
     });
 
-    return this.applications.findOne({ where: { id }, relations: APP_RELATIONS });
+    return this.applications.findOne({ where: { id }, relations: APP_RELATIONS as any });
   }
 
   async withdraw(workerId: string, id: string) {
@@ -144,24 +170,3 @@ export class ApplicationsService {
     return this.updateStatus(clientId, id, { status: ApplicationStatus.SHORTLISTED } as any);
   }
 }
-```
-
-Need import ApplicationStatus etc. Good. UpdateApplicationDto status type. Fine.
-
-Now notifications service/module. Rewrite. Let's update module.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && cat > src/notifications/notifications.module.ts <<'EOF'
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { Notification, User } from '../entities';
-import { NotificationsController } from './notifications.controller';
-import { NotificationsService } from './notifications.service';
-
-@Module({
-  imports: [TypeOrmModule.forFeature([Notification, User])],
-  controllers: [NotificationsController],
-  providers: [NotificationsService],
-  exports: [NotificationsService],
-})
-export class NotificationsModule {}
-EOF
-echo done

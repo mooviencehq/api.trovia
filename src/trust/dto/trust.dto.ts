@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { BadgeType, DisputeStatus, VerificationStatus } from '@prisma/client';
+import { BadgeType, DisputeStatus, VerificationStatus } from '../../entities';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { UserStatus } from '../../entities';
 
 export class SubmitVerificationDto {
   @ApiProperty({ enum: BadgeType })
@@ -77,4 +78,15 @@ export class CreateReportDto {
   @IsString()
   @IsOptional()
   details?: string;
+}
+
+export class UpdateUserStatusDto {
+  @ApiPropertyOptional({ enum: UserStatus })
+  @IsEnum(UserStatus)
+  @IsOptional()
+  status?: UserStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  trustScore?: number;
 }

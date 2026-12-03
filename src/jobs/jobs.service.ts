@@ -87,7 +87,7 @@ export class JobsService {
       1,
     ).catch(() => undefined);
 
-    return this.jobs.findOne({ where: { id: saved.id }, relations: JOB_RELATIONS });
+    return this.jobs.findOne({ where: { id: saved.id }, relations: JOB_RELATIONS as any });
   }
 
   async list(query: JobQueryDto) {
@@ -180,7 +180,7 @@ export class JobsService {
   async findOne(id: string, userId?: string) {
     const job = await this.jobs.findOne({
       where: [{ id }, { reference: id }, { slug: id }],
-      relations: JOB_RELATIONS,
+      relations: JOB_RELATIONS as any,
     });
     if (!job) throw new NotFoundException('Job not found');
 
@@ -265,7 +265,7 @@ export class JobsService {
       job.attachments = dto.attachments.map((url) => ({ jobId: id, url })) as any;
     }
     await this.jobs.save(job);
-    return this.jobs.findOne({ where: { id }, relations: JOB_RELATIONS });
+    return this.jobs.findOne({ where: { id }, relations: JOB_RELATIONS as any });
   }
 
   async publish(clientId: string, id: string) {
@@ -273,7 +273,7 @@ export class JobsService {
     job.status = JobStatus.OPEN;
     job.publishedAt = new Date();
     await this.jobs.save(job);
-    return this.jobs.findOne({ where: { id }, relations: JOB_RELATIONS });
+    return this.jobs.findOne({ where: { id }, relations: JOB_RELATIONS as any });
   }
 
   async updateStatus(clientId: string, id: string, status: JobStatus) {
@@ -281,7 +281,7 @@ export class JobsService {
     job.status = status;
     if (status === JobStatus.COMPLETED) job.completedAt = new Date();
     await this.jobs.save(job);
-    return this.jobs.findOne({ where: { id }, relations: JOB_RELATIONS });
+    return this.jobs.findOne({ where: { id }, relations: JOB_RELATIONS as any });
   }
 
   async remove(clientId: string, id: string) {
@@ -294,38 +294,3 @@ export class JobsService {
     await this.jobs.increment({ id: jobId }, 'applicationCount', 1);
   }
 }
-```
-
-Need import ApplicationStatus? no. Need ClientProfile import for increment; used dynamic import. Fine.
-
-But `this.users.manager.increment(ClientProfile...)` may fail if entity not registered in Users module? Job module doesn't forFeature ClientProfile. We can skip increment or import ClientProfile in jobs module. Let's add ClientProfile to jobs module forFeature and inject repository. Simpler: remove increment block; clientProfile jobsPosted not critical. But keep feature. We'll add ClientProfile repo to JobsService and increment. Let's adjust: import ClientProfile, inject `@InjectRepository(ClientProfile)`, and use `this.clientProfiles.increment({userId:clientId},'jobsPosted',1)`. Update module forFeature add ClientProfile. Let's do.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && python3 - <<'PY'
-p='src/jobs/jobs.module.ts'
-s=open(p).read()
-s=s.replace("import { Category, Job, JobAttachment, JobSkill, Skill, User } from '../entities';","import { Category, ClientProfile, Job, JobAttachment, JobSkill, Skill, User } from '../entities';")
-s=s.replace("TypeOrmModule.forFeature([Job, JobSkill, JobAttachment, Category, Skill, User])","TypeOrmModule.forFeature([Job, JobSkill, JobAttachment, Category, ClientProfile, Skill, User])")
-open(p,'w').write(s)
-
-p='src/jobs/jobs.service.ts'
-s=open(p).read()
-s=s.replace("import { Job, JobAttachment, JobSkill, JobStatus, JobVisibility, User } from '../entities';","import { ClientProfile, Job, JobAttachment, JobSkill, JobStatus, JobVisibility, User } from '../entities';")
-# add repo import/injection
-s=s.replace("  constructor(\n    @InjectRepository(Job) private readonly jobs: Repository<Job>,\n    @InjectRepository(JobSkill) private readonly jobSkills: Repository<JobSkill>,\n    @InjectRepository(JobAttachment) private readonly jobAttachments: Repository<JobAttachment>,\n    @InjectRepository(User) private readonly users: Repository<User>,\n  ) {}","""  constructor(
-    @InjectRepository(Job) private readonly jobs: Repository<Job>,
-    @InjectRepository(JobSkill) private readonly jobSkills: Repository<JobSkill>,
-    @InjectRepository(JobAttachment) private readonly jobAttachments: Repository<JobAttachment>,
-    @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectRepository(ClientProfile) private readonly clientProfiles: Repository<ClientProfile>,
-  ) {}""")
-# replace increment block
-old="""    await this.users.manager.increment(
-      (await import('../entities')).ClientProfile,
-      { userId: clientId },
-      'jobsPosted',
-      1,
-    ).catch(() => undefined);"""
-new="""    await this.clientProfiles.increment({ userId: clientId }, 'jobsPosted', 1).catch(() => undefined);"""
-s=s.replace(old,new)
-open(p,'w').write(s)
-print("done")
-PY

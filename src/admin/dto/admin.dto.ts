@@ -1,7 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { AccountType, JobStatus, UserStatus } from '@prisma/client';
+import { AccountType, JobStatus, UserStatus } from '../../entities';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+
+export { AdminJobsQueryDto as AdminQueryDto };
+export { UpdateSettingDto as UpdatePlatformSettingDto };
 
 export class AdminUsersQueryDto extends PaginationDto {
   @ApiPropertyOptional({ enum: AccountType })

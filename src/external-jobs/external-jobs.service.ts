@@ -22,6 +22,26 @@ export class ExternalJobsService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
   ) {}
 
+  list(source?: ExternalSource, stateId?: string, lgaId?: string) {
+    return this.listExternalJobs({ source, stateId, lgaId, page: 1, limit: 20 });
+  }
+
+  feeds() {
+    return this.feedsList();
+  }
+
+  toggleFeed(id: string, isActive: boolean) {
+    return this.updateFeed(id, { isActive });
+  }
+
+  markSynced(source: ExternalSource) {
+    return this.syncFeed(source);
+  }
+
+  importJobs(adminId: string, source: ExternalSource, jobs: ImportJobDto[]) {
+    return Promise.all(jobs.map((dto) => this.importJob({ ...dto, source }, adminId)));
+  }
+
   feedsList() {
     return this.feeds.find({ order: { createdAt: 'DESC' } });
   }
@@ -80,7 +100,7 @@ export class ExternalJobsService {
     const total = await this.jobs.count({ where });
     const items = await this.jobs.find({
       where,
-      relations: ['client', 'category', 'state', 'lga', 'community'],
+      relations: ['client', 'category', 'state', 'lga', 'community'] as any,
       order: { createdAt: 'DESC' },
       skip: query.skip || 0,
       take: query.limit || 20,
@@ -96,9 +116,3 @@ export class ExternalJobsService {
     return { message: 'Feed sync queued', feed };
   }
 }
-```
-
-Now storage service doesn't use Prisma. Fine. Main.ts uses Prisma? no. Need remove PrismaModule directory maybe leave. Build will still compile if unused. Need update main.ts? no.
-
-Now controllers may import types from @prisma/client? Let's check. DTOs updated. Controllers maybe use Prisma enums? Let's grep.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && grep -R "@prisma/client" src --include=*.ts | head -40

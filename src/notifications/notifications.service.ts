@@ -22,7 +22,15 @@ export class NotificationsService {
     );
   }
 
-  async list(userId: string, query: { page?: number; limit?: number; unreadOnly?: boolean }) {
+  async list(
+    userId: string,
+    queryOrPage: { page?: number; limit?: number; unreadOnly?: boolean } | number = {},
+    limitArg?: number,
+  ) {
+    const query =
+      typeof queryOrPage === 'number'
+        ? { page: queryOrPage, limit: limitArg }
+        : queryOrPage;
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const where: any = { userId };
@@ -61,24 +69,3 @@ export class NotificationsService {
     return { message: 'Notification deleted' };
   }
 }
-```
-
-Now matching service. Rewrite. Need JobsService, UsersService maybe. It uses Prisma location includes. We'll implement with repositories and query builder. Let's update module.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && cat > src/matching/matching.module.ts <<'EOF'
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { Job, User } from '../entities';
-import { JobsModule } from '../jobs/jobs.module';
-import { UsersModule } from '../users/users.module';
-import { MatchingController } from './matching.controller';
-import { MatchingService } from './matching.service';
-
-@Module({
-  imports: [TypeOrmModule.forFeature([Job, User]), JobsModule, UsersModule],
-  controllers: [MatchingController],
-  providers: [MatchingService],
-  exports: [MatchingService],
-})
-export class MatchingModule {}
-EOF
-echo done

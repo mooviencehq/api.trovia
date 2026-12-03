@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AccountType } from '@prisma/client';
+import { AccountType } from '../../entities';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
 @Injectable()

@@ -19,7 +19,7 @@ const TRANSACTION_RELATIONS = ['user', 'job'];
 export class PaymentsService {
   constructor(
     @InjectRepository(Wallet) private readonly wallets: Repository<Wallet>,
-    @InjectRepository(Transaction) private readonly transactions: Repository<Transaction>,
+    @InjectRepository(Transaction) private readonly transactionsRepo: Repository<Transaction>,
     @InjectRepository(Subscription) private readonly subscriptions: Repository<Subscription>,
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
@@ -36,6 +36,18 @@ export class PaymentsService {
     return wallet;
   }
 
+  initialize(userId: string, dto: FundWalletDto) {
+    return this.fundWallet(userId, dto);
+  }
+
+  verify(userId: string, reference: string) {
+    return this.verifyFunding(reference, userId);
+  }
+
+  featureJob(userId: string, jobId: string, visibility: JobVisibility) {
+    return this.featuredListing(userId, { visibility, callbackUrl: undefined });
+  }
+
   async fundWallet(userId: string, dto: FundWalletDto) {
     const user = await this.users.findOne({ where: { id: userId } });
     if (!user?.email) throw new BadRequestException('User email is required for payment');
@@ -48,8 +60,8 @@ export class PaymentsService {
       callbackUrl,
       metadata: { userId, purpose: 'wallet_funding' },
     });
-    await this.transactions.save(
-      this.transactions.create({
+    await this.transactionsRepo.save(
+      this.transactionsRepo.create({
         reference,
         userId,
         type: TransactionType.DEPOSIT,
@@ -63,17 +75,17 @@ export class PaymentsService {
   }
 
   async verifyFunding(reference: string, userId: string) {
-    const transaction = await this.transactions.findOne({ where: { reference, userId } });
+    const transaction = await this.transactionsRepo.findOne({ where: { reference, userId } });
     if (!transaction) throw new NotFoundException('Transaction not found');
     const data = await this.paystack.verify(reference);
     if (data.status !== 'success') {
       transaction.status = TransactionStatus.FAILED;
-      await this.transactions.save(transaction);
+      await this.transactionsRepo.save(transaction);
       throw new BadRequestException('Payment not successful');
     }
     transaction.status = TransactionStatus.SUCCESS;
     transaction.providerRef = data.reference;
-    await this.transactions.save(transaction);
+    await this.transactionsRepo.save(transaction);
 
     const wallet = await this.ensureWallet(userId);
     wallet.balance += transaction.amount;
@@ -114,7 +126,8 @@ export class PaymentsService {
     };
   }
 
-  async withdraw(userId: string, dto: WithdrawDto) {
+  async withdraw(userId: string, dtoOrAmount: WithdrawDto | number) {
+    const dto = typeof dtoOrAmount === 'number' ? { amount: dtoOrAmount } as WithdrawDto : dtoOrAmount;
     const wallet = await this.ensureWallet(userId);
     if (wallet.availableBalance < dto.amount) {
       throw new BadRequestException('Insufficient available balance');
@@ -135,8 +148,8 @@ export class PaymentsService {
     wallet.balance -= dto.amount;
     await this.wallets.save(wallet);
 
-    const transaction = await this.transactions.save(
-      this.transactions.create({
+    const transaction = await this.transactionsRepo.save(
+      this.transactionsRepo.create({
         reference,
         userId,
         type: TransactionType.WITHDRAWAL,
@@ -171,8 +184,8 @@ export class PaymentsService {
       metadata: { clientId, jobId, purpose: 'escrow' },
     });
 
-    await this.transactions.save(
-      this.transactions.create({
+    await this.transactionsRepo.save(
+      this.transactionsRepo.create({
         reference,
         userId: clientId,
         jobId,
@@ -201,8 +214,8 @@ export class PaymentsService {
 
     const platformWallet = await this.ensureWallet(clientId);
     // record transactions
-    await this.transactions.save([
-      this.transactions.create({
+    await this.transactionsRepo.save([
+      this.transactionsRepo.create({
         reference: `ESCROW-RELEASE-${Date.now()}`,
         userId: workerId,
         jobId,
@@ -211,7 +224,7 @@ export class PaymentsService {
         amount: workerAmount,
         metadata: { commission },
       }),
-      this.transactions.create({
+      this.transactionsRepo.create({
         reference: `COMMISSION-${Date.now()}`,
         userId: clientId,
         jobId,
@@ -231,8 +244,8 @@ export class PaymentsService {
   }
 
   async refund(clientId: string, jobId: string, amount: number) {
-    const transaction = await this.transactions.save(
-      this.transactions.create({
+    const transaction = await this.transactionsRepo.save(
+      this.transactionsRepo.create({
         reference: `REFUND-${Date.now()}`,
         userId: clientId,
         jobId,
@@ -276,8 +289,8 @@ export class PaymentsService {
       }),
     );
 
-    await this.transactions.save(
-      this.transactions.create({
+    await this.transactionsRepo.save(
+      this.transactionsRepo.create({
         reference,
         userId,
         type: TransactionType.SUBSCRIPTION,
@@ -290,16 +303,16 @@ export class PaymentsService {
   }
 
   async verifySubscription(reference: string, userId: string) {
-    const transaction = await this.transactions.findOne({ where: { reference, userId } });
+    const transaction = await this.transactionsRepo.findOne({ where: { reference, userId } });
     if (!transaction) throw new NotFoundException('Transaction not found');
     const data = await this.paystack.verify(reference);
     if (data.status !== 'success') {
       transaction.status = TransactionStatus.FAILED;
-      await this.transactions.save(transaction);
+      await this.transactionsRepo.save(transaction);
       throw new BadRequestException('Payment not successful');
     }
     transaction.status = TransactionStatus.SUCCESS;
-    await this.transactions.save(transaction);
+    await this.transactionsRepo.save(transaction);
 
     const subscription = await this.subscriptions.findOne({ where: { providerRef: reference } });
     if (subscription) {
@@ -337,8 +350,8 @@ export class PaymentsService {
       metadata: { userId, jobId: dto.jobId, purpose: 'featured_listing', visibility: dto.visibility },
     });
 
-    await this.transactions.save(
-      this.transactions.create({
+    await this.transactionsRepo.save(
+      this.transactionsRepo.create({
         reference,
         userId,
         jobId: dto.jobId,
@@ -353,16 +366,16 @@ export class PaymentsService {
   }
 
   async verifyFeaturedListing(reference: string, userId: string) {
-    const transaction = await this.transactions.findOne({ where: { reference, userId } });
+    const transaction = await this.transactionsRepo.findOne({ where: { reference, userId } });
     if (!transaction) throw new NotFoundException('Transaction not found');
     const data = await this.paystack.verify(reference);
     if (data.status !== 'success') {
       transaction.status = TransactionStatus.FAILED;
-      await this.transactions.save(transaction);
+      await this.transactionsRepo.save(transaction);
       throw new BadRequestException('Payment not successful');
     }
     transaction.status = TransactionStatus.SUCCESS;
-    await this.transactions.save(transaction);
+    await this.transactionsRepo.save(transaction);
 
     const jobId = transaction.jobId;
     const visibility = (transaction.metadata as any)?.visibility || 'FEATURED';
@@ -385,8 +398,8 @@ export class PaymentsService {
   async transactions(userId: string, query: { page?: number; limit?: number }) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const total = await this.transactions.count({ where: { userId } });
-    const items = await this.transactions.find({
+    const total = await this.transactionsRepo.count({ where: { userId } });
+    const items = await this.transactionsRepo.find({
       where: { userId },
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
@@ -401,10 +414,10 @@ export class PaymentsService {
 
     if (payload?.event === 'charge.success') {
       const reference = payload.data?.reference;
-      const transaction = await this.transactions.findOne({ where: { reference } });
+      const transaction = await this.transactionsRepo.findOne({ where: { reference } });
       if (transaction && transaction.status === TransactionStatus.PENDING) {
         transaction.status = TransactionStatus.SUCCESS;
-        await this.transactions.save(transaction);
+        await this.transactionsRepo.save(transaction);
 
         if (transaction.type === TransactionType.DEPOSIT) {
           const wallet = await this.ensureWallet(transaction.userId);
@@ -417,13 +430,13 @@ export class PaymentsService {
 
     if (payload?.event === 'transfer.success' || payload?.event === 'transfer.failed') {
       const reference = payload.data?.reference;
-      const transaction = await this.transactions.findOne({ where: { reference } });
+      const transaction = await this.transactionsRepo.findOne({ where: { reference } });
       if (transaction) {
         transaction.status =
           payload.event === 'transfer.success'
             ? TransactionStatus.SUCCESS
             : TransactionStatus.FAILED;
-        await this.transactions.save(transaction);
+        await this.transactionsRepo.save(transaction);
         if (transaction.status === TransactionStatus.FAILED) {
           const wallet = await this.ensureWallet(transaction.userId);
           wallet.availableBalance += transaction.amount;
@@ -436,24 +449,3 @@ export class PaymentsService {
     return { message: 'Webhook processed' };
   }
 }
-```
-
-Need JobVisibility import from entities. Good. `as any` for visibility okay.
-
-Now trust service/module. Rewrite. Uses reports, disputes, audit logs, user status. Let's update module.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && cat > src/trust/trust.module.ts <<'EOF'
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLog, Dispute, Job, Report, User } from '../entities';
-import { TrustController } from './trust.controller';
-import { TrustService } from './trust.service';
-
-@Module({
-  imports: [TypeOrmModule.forFeature([Report, Dispute, AuditLog, User, Job])],
-  controllers: [TrustController],
-  providers: [TrustService],
-  exports: [TrustService],
-})
-export class TrustModule {}
-EOF
-echo done

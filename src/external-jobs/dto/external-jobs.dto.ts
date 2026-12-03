@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ExternalSource } from '@prisma/client';
+import { ExternalSource } from '../../entities';
 import { IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
 
 export class CreateFeedDto {
@@ -31,4 +31,53 @@ export class SyncFeedDto {
   @IsBoolean()
   @IsOptional()
   enabled?: boolean;
+}
+
+export class ImportJobDto {
+  @ApiProperty()
+  @IsString()
+  title: string;
+
+  @ApiProperty()
+  @IsString()
+  description: string;
+
+  @ApiProperty()
+  @IsString()
+  categoryId: string;
+
+  @ApiProperty()
+  @IsString()
+  stateId: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  lgaId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  communityId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  externalUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  externalId?: string;
+
+  @ApiPropertyOptional()
+  @IsEnum(ExternalSource)
+  @IsOptional()
+  source?: ExternalSource;
+
+  @ApiPropertyOptional()
+  minBudget?: number;
+
+  @ApiPropertyOptional()
+  maxBudget?: number;
 }

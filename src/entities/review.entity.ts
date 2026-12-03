@@ -162,7 +162,3 @@ export class AuditLog {
   @CreateDateColumn()
   createdAt: Date;
 }
-```
-
-Oops Report has reporterId relation; need import User. Already imported User. Good. AuditLog uses actor. Good.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && sed -i "s/import { User } from '.\/user.entity';/import { User } from '.\/user.entity';/" src/entities/review.entity.ts

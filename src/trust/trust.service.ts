@@ -19,6 +19,38 @@ export class TrustService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
   ) {}
 
+  myBadges(userId: string) {
+    return this.users.findOne({ where: { id: userId }, relations: ['badges'] as any });
+  }
+
+  submitVerification(userId: string, dto: any) {
+    return this.audit(userId, 'VERIFICATION_SUBMITTED', 'User', userId, dto);
+  }
+
+  pendingVerifications() {
+    return this.users.find({ where: { status: 'PENDING' as any } });
+  }
+
+  reviewVerification(id: string, dto: any) {
+    return this.updateUserStatus(id, dto);
+  }
+
+  myDisputes(userId: string) {
+    return this.disputes.find({ where: [{ openedById: userId }, { againstId: userId }] as any });
+  }
+
+  allDisputes(status?: DisputeStatus) {
+    return this.listDisputes({ status });
+  }
+
+  createReport(reporterId: string, dto: CreateReportDto) {
+    return this.report(reporterId, dto);
+  }
+
+  reports() {
+    return this.listReports({});
+  }
+
   async report(reporterId: string, dto: CreateReportDto) {
     return this.reports.save(
       this.reports.create({
@@ -39,7 +71,7 @@ export class TrustService {
     const total = await this.reports.count({ where });
     const items = await this.reports.find({
       where,
-      relations: ['reporter'],
+      relations: ['reporter'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -70,7 +102,7 @@ export class TrustService {
         status: DisputeStatus.OPEN,
       }),
     );
-    return this.disputes.findOne({ where: { id: dispute.id }, relations: ['openedBy', 'against', 'job'] });
+    return this.disputes.findOne({ where: { id: dispute.id }, relations: ['openedBy', 'against', 'job'] as any });
   }
 
   async listDisputes(query: { page?: number; limit?: number; status?: DisputeStatus }) {
@@ -81,7 +113,7 @@ export class TrustService {
     const total = await this.disputes.count({ where });
     const items = await this.disputes.find({
       where,
-      relations: ['openedBy', 'against', 'job'],
+      relations: ['openedBy', 'against', 'job'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -90,7 +122,7 @@ export class TrustService {
   }
 
   async getDispute(id: string) {
-    const dispute = await this.disputes.findOne({ where: { id }, relations: ['openedBy', 'against', 'job'] });
+    const dispute = await this.disputes.findOne({ where: { id }, relations: ['openedBy', 'against', 'job'] as any });
     if (!dispute) throw new NotFoundException('Dispute not found');
     return dispute;
   }
@@ -120,7 +152,7 @@ export class TrustService {
     const total = await this.auditLogs.count({ where });
     const items = await this.auditLogs.find({
       where,
-      relations: ['actor'],
+      relations: ['actor'] as any,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -138,46 +170,3 @@ export class TrustService {
     return this.users.findOne({ where: { id: userId } });
   }
 }
-```
-
-Now admin service/module. Rewrite. Need many repos. Let's update module.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && cat > src/admin/admin.module.ts <<'EOF'
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import {
-  Category,
-  Dispute,
-  ExternalFeed,
-  Job,
-  PlatformSetting,
-  Report,
-  Skill,
-  Subscription,
-  Transaction,
-  User,
-} from '../entities';
-import { AdminController } from './admin.controller';
-import { AdminService } from './admin.service';
-
-@Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      User,
-      Job,
-      Category,
-      Skill,
-      Transaction,
-      Subscription,
-      Report,
-      Dispute,
-      ExternalFeed,
-      PlatformSetting,
-    ]),
-  ],
-  controllers: [AdminController],
-  providers: [AdminService],
-  exports: [AdminService],
-})
-export class AdminModule {}
-EOF
-echo done

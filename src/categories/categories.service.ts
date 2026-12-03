@@ -23,14 +23,14 @@ export class CategoriesService {
     return this.categories.find({
       where,
       order: { name: 'ASC' },
-      relations: tree ? ['children'] : [],
+      relations: (tree ? ['children'] : []) as any,
     });
   }
 
   async findOne(id: string) {
     const category = await this.categories.findOne({
       where: { id },
-      relations: ['children', 'skills'],
+      relations: ['children', 'skills'] as any,
     });
     if (!category) throw new NotFoundException('Category not found');
     return category;
@@ -42,7 +42,7 @@ export class CategoriesService {
     return this.skillsRepo.find({
       where,
       order: { name: 'ASC' },
-      relations: ['category'],
+      relations: ['category'] as any,
     });
   }
 
@@ -71,8 +71,3 @@ export class CategoriesService {
     return { message: 'Skill deleted' };
   }
 }
-```
-
-Need CategoryType import from entities (exported). Good. DTO uses CategoryType from @prisma/client currently. Need update DTOs to use enums from entities. Let's update dto files imports. Categories DTO imports `CategoryType` from @prisma/client. Change to '../entities' or '../entities/enums'. We'll sed.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && sed -i "s/from '@prisma\/client'/from '..\/entities'/g" src/categories/dto/categories.dto.ts src/locations/dto/locations.dto.ts src/jobs/dto/jobs.dto.ts src/applications/dto/applications.dto.ts src/reviews/dto/reviews.dto.ts src/trust/dto/trust.dto.ts src/payments/dto/payments.dto.ts src/external-jobs/dto/external-jobs.dto.ts src/admin/dto/admin.dto.ts src/users/dto/users.dto.ts src/auth/dto/auth.dto.ts
-grep -R "from '@prisma/client'" src --include=*.ts | head

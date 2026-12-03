@@ -1,11 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { MessageType } from '@prisma/client';
+import { MessageType } from '../../entities';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
 
 export class CreateThreadDto {
   @ApiProperty()
   @IsString()
   workerId: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  clientId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  initialMessage?: string;
 
   @ApiPropertyOptional()
   @IsString()
@@ -32,4 +42,8 @@ export class SendMessageDto {
   @IsString()
   @IsOptional()
   mediaUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  isEncrypted?: boolean;
 }

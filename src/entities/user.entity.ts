@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { AccountType, BadgeType, UserStatus, VerificationStatus } from './enums';
 import { Community, Lga, State, Ward } from './location.entity';
-import { Skill } from './category.entity';
+import { Category } from './category.entity';
 
 @Entity('users')
 export class User {
@@ -278,11 +278,11 @@ export class WorkerSkill {
   @Column()
   skillId: string;
 
-  @ManyToOne(() => WorkerProfile, (worker) => worker.skills, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => WorkerProfile, (worker) => worker.skills, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'workerId' })
   worker: WorkerProfile;
 
-  @ManyToOne(() => Skill, (skill) => skill.id, { onDelete: 'CASCADE', primary: true })
+  @ManyToOne(() => Skill, (skill) => skill.id, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'skillId' })
   skill: Skill;
 

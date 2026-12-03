@@ -7,3 +7,4 @@ allowBuilds:
   prisma: set this to true or false
 minimumReleaseAgeExclude:
   - axios@1.22.0
+  - typeorm@1.1.4

@@ -1,9 +1,10 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
 import { PassportStrategy } from '@nestjs/passport';
-import { UserStatus } from '@prisma/client';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { PrismaService } from '../prisma/prisma.service';
+import { Repository } from 'typeorm';
+import { User, UserStatus } from '../entities';
 
 type JwtPayload = {
   sub: string;
@@ -16,7 +17,7 @@ type JwtPayload = {
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     config: ConfigService,
-    private readonly prisma: PrismaService,
+    @InjectRepository(User) private readonly users: Repository<User>,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -26,16 +27,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.prisma.user.findUnique({
+    const user = await this.users.findOne({
       where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        phone: true,
-        fullName: true,
-        accountType: true,
-        status: true,
-      },
+      select: ['id', 'email', 'phone', 'fullName', 'accountType', 'status'] as any,
     });
     if (!user || user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Account unavailable');

@@ -15,10 +15,22 @@ export class MessagesService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
   ) {}
 
+  listThreads(userId: string) {
+    return this.threadsForUser(userId);
+  }
+
+  getThread(userId: string, threadId: string, page = 1, limit = 30) {
+    return this.messagesForThread(threadId, userId, { page, limit });
+  }
+
+  send(userId: string, dto: SendMessageDto) {
+    return this.sendMessage(dto.threadId, userId, dto);
+  }
+
   async threadsForUser(userId: string) {
     return this.threads.find({
       where: [{ clientId: userId }, { workerId: userId }],
-      relations: ['client', 'worker', 'job'],
+      relations: ['client', 'worker', 'job'] as any,
       order: { lastMessageAt: 'DESC', createdAt: 'DESC' },
     });
   }
@@ -67,7 +79,7 @@ export class MessagesService {
   }
 
   async thread(id: string, userId: string) {
-    const thread = await this.threads.findOne({ where: { id }, relations: THREAD_RELATIONS });
+    const thread = await this.threads.findOne({ where: { id }, relations: THREAD_RELATIONS as any });
     if (!thread) throw new NotFoundException('Thread not found');
     if (thread.clientId !== userId && thread.workerId !== userId) {
       throw new ForbiddenException('Not your thread');
@@ -82,7 +94,7 @@ export class MessagesService {
     const total = await this.messages.count({ where: { threadId } });
     const items = await this.messages.find({
       where: { threadId },
-      relations: ['sender'],
+      relations: ['sender'] as any,
       order: { createdAt: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -104,7 +116,7 @@ export class MessagesService {
     );
     thread.lastMessageAt = new Date();
     await this.threads.save(thread);
-    return this.messages.findOne({ where: { id: message.id }, relations: ['sender'] });
+    return this.messages.findOne({ where: { id: message.id }, relations: ['sender'] as any });
   }
 
   async markRead(threadId: string, userId: string) {
@@ -122,24 +134,3 @@ export class MessagesService {
     } as any);
   }
 }
-```
-
-Note: `this.messages.count({ where: [ ... ] })` TypeORM supports array. Fine.
-
-Now reviews service/module. Rewrite. Need UpdateUser aggregate rating. We'll implement manual recalc. Let's update module.<|end|><|start|>start<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd backend && cat > src/reviews/reviews.module.ts <<'EOF'
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { Job, Review, User } from '../entities';
-import { ReviewsController } from './reviews.controller';
-import { ReviewsService } from './reviews.service';
-
-@Module({
-  imports: [TypeOrmModule.forFeature([Review, Job, User])],
-  controllers: [ReviewsController],
-  providers: [ReviewsService],
-  exports: [ReviewsService],
-})
-export class ReviewsModule {}
-EOF
-echo done
