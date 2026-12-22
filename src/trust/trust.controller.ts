@@ -8,7 +8,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AccountType, DisputeStatus } from '../entities';
+import { AccountType, DisputeStatus, ReportStatus } from '../entities';
+import { PaginationDto } from '../common/dto/pagination.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TrustService } from './trust.service';
@@ -75,7 +76,7 @@ export class TrustController {
   @Patch('disputes/:id')
   @ApiOperation({ summary: 'Admin: resolve a dispute' })
   resolve(@Param('id') id: string, @Body() dto: ResolveDisputeDto) {
-    return this.trust.resolveDispute(id, dto.status, dto.resolution);
+    return this.trust.resolveDispute(id, dto);
   }
 
   @Post('reports')
@@ -87,7 +88,7 @@ export class TrustController {
   @Roles(AccountType.ADMIN)
   @Get('reports')
   @ApiOperation({ summary: 'Admin: all reports' })
-  reports() {
-    return this.trust.reports();
+  reports(@Query() query: PaginationDto, @Query('status') status?: ReportStatus) {
+    return this.trust.reports({ page: query.page, limit: query.limit, status });
   }
 }

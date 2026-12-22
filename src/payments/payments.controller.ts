@@ -1,130 +1,153 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Headers,
-  Param,
-  Post,
-  Req,
-} from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JobVisibility } from '../entities';
 import type { Request } from 'express';
+import { AccountType } from '../entities';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
 import { PaymentsService } from './payments.service';
 import {
   EscrowDepositDto,
   FeatureJobDto,
   InitializePaymentDto,
+  RefundEscrowDto,
   ReleaseEscrowDto,
   SubscribeDto,
+  TransactionsQueryDto,
+  UpdateBankAccountDto,
   WithdrawDto,
 } from './dto/payments.dto';
 
 @ApiTags('Payments')
+@ApiBearerAuth('access-token')
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
-  @ApiBearerAuth('access-token')
   @Get('wallet')
-  @ApiOperation({ summary: 'Get my wallet' })
+  @ApiOperation({ summary: 'My wallet' })
   wallet(@CurrentUser('id') userId: string) {
     return this.payments.wallet(userId);
   }
 
-  @ApiBearerAuth('access-token')
   @Get('transactions')
-  @ApiOperation({ summary: 'List my transactions' })
-  transactions(@CurrentUser('id') userId: string) {
-    return this.payments.transactions(userId);
+  @ApiOperation({ summary: 'My transactions' })
+  transactions(@CurrentUser('id') userId: string, @Query() query: TransactionsQueryDto) {
+    return this.payments.transactions(userId, query);
   }
 
-  @ApiBearerAuth('access-token')
+  @Get('earnings')
+  @ApiOperation({ summary: 'Worker earnings summary' })
+  earnings(@CurrentUser('id') userId: string) {
+    return this.payments.earnings(userId);
+  }
+
+  @Get('spending')
+  @ApiOperation({ summary: 'Client spending summary' })
+  spending(@CurrentUser('id') userId: string) {
+    return this.payments.spending(userId);
+  }
+
   @Post('initialize')
-  @ApiOperation({ summary: 'Initialize a Paystack payment' })
-  initialize(
-    @CurrentUser('id') userId: string,
-    @Body() dto: InitializePaymentDto,
-  ) {
-    return this.payments.initialize(userId, dto);
+  @ApiOperation({ summary: 'Top up my wallet by card (Paystack)' })
+  initialize(@CurrentUser('id') userId: string, @Body() dto: InitializePaymentDto) {
+    return this.payments.fundWallet(userId, dto.amount, dto.callbackUrl);
   }
 
-  @ApiBearerAuth('access-token')
   @Get('verify/:reference')
-  @ApiOperation({ summary: 'Verify a Paystack payment and credit wallet' })
-  verify(
-    @CurrentUser('id') userId: string,
-    @Param('reference') reference: string,
-  ) {
+  @ApiOperation({ summary: 'Confirm any card payment after returning from Paystack' })
+  verify(@CurrentUser('id') userId: string, @Param('reference') reference: string) {
     return this.payments.verify(userId, reference);
   }
 
   @Public()
   @Post('webhook')
   @ApiOperation({ summary: 'Paystack webhook receiver' })
-  webhook(
-    @Req() req: RawBodyRequest<Request>,
-    @Headers('x-paystack-signature') signature?: string,
-  ) {
-    return this.payments.handleWebhook(req.rawBody, signature);
+  webhook(@Req() req: RawBodyRequest<Request>, @Headers('x-paystack-signature') signature?: string) {
+    return this.payments.handleWebhook(req.rawBody, signature, req.body);
   }
 
-  @ApiBearerAuth('access-token')
+  @Get('escrow/:jobId')
+  @ApiOperation({ summary: 'Money held in escrow for a job' })
+  escrow(@CurrentUser() user: AuthUser, @Param('jobId') jobId: string) {
+    return this.payments.escrowSummary(user.id, user.accountType, jobId);
+  }
+
+  @Roles(AccountType.CLIENT, AccountType.BOTH)
   @Post('escrow/deposit')
-  @ApiOperation({ summary: 'Move wallet funds into job escrow' })
+  @ApiOperation({ summary: 'Fund a job escrow from wallet or card' })
   deposit(@CurrentUser('id') userId: string, @Body() dto: EscrowDepositDto) {
-    return this.payments.escrowDeposit(userId, dto.jobId, dto.amount);
+    return this.payments.escrowDeposit(userId, dto.jobId, dto.amount, dto.source, dto.callbackUrl);
   }
 
-  @ApiBearerAuth('access-token')
+  @Roles(AccountType.CLIENT, AccountType.BOTH)
   @Post('escrow/release')
-  @ApiOperation({ summary: 'Release job escrow to the accepted worker' })
+  @ApiOperation({ summary: 'Pay a hired worker from escrow' })
   release(@CurrentUser('id') userId: string, @Body() dto: ReleaseEscrowDto) {
-    return this.payments.releaseEscrow(userId, dto.jobId);
+    return this.payments.releaseEscrow(userId, dto.jobId, dto.workerId, dto.amount);
   }
 
-  @ApiBearerAuth('access-token')
+  @Roles(AccountType.CLIENT, AccountType.BOTH)
+  @Post('escrow/refund')
+  @ApiOperation({ summary: 'Return unreleased escrow to my wallet' })
+  refund(@CurrentUser('id') userId: string, @Body() dto: RefundEscrowDto) {
+    return this.payments.refundEscrow(userId, dto.jobId);
+  }
+
+  @Get('banks')
+  @ApiOperation({ summary: 'Banks available for withdrawals' })
+  banks() {
+    return this.payments.banks();
+  }
+
+  @Patch('bank-account')
+  @ApiOperation({ summary: 'Save the bank account used for withdrawals' })
+  bankAccount(@CurrentUser('id') userId: string, @Body() dto: UpdateBankAccountDto) {
+    return this.payments.updateBankAccount(userId, dto);
+  }
+
   @Post('withdraw')
-  @ApiOperation({ summary: 'Request a withdrawal' })
+  @ApiOperation({ summary: 'Withdraw to my bank account' })
   withdraw(@CurrentUser('id') userId: string, @Body() dto: WithdrawDto) {
     return this.payments.withdraw(userId, dto.amount);
   }
 
-  @ApiBearerAuth('access-token')
+  @Get('plans')
+  @ApiOperation({ summary: 'Plan prices and my current plan' })
+  plans(@CurrentUser('id') userId: string) {
+    return this.payments.plans(userId);
+  }
+
   @Get('subscriptions')
-  @ApiOperation({ summary: 'List my subscriptions' })
+  @ApiOperation({ summary: 'My subscription history' })
   subscriptions(@CurrentUser('id') userId: string) {
     return this.payments.subscriptions(userId);
   }
 
-  @ApiBearerAuth('access-token')
   @Post('subscriptions')
-  @ApiOperation({ summary: 'Start a Professional or Business subscription' })
+  @ApiOperation({ summary: 'Start a Professional or Business plan' })
   subscribe(@CurrentUser('id') userId: string, @Body() dto: SubscribeDto) {
-    return this.payments.subscribe(userId, dto);
+    return this.payments.subscribe(userId, dto.plan, dto.source, dto.callbackUrl);
   }
 
-  @ApiBearerAuth('access-token')
   @Get('subscriptions/verify/:reference')
-  @ApiOperation({ summary: 'Verify and activate a subscription' })
-  verifySubscription(
-    @CurrentUser('id') userId: string,
-    @Param('reference') reference: string,
-  ) {
-    return this.payments.verifySubscription(userId, reference);
+  @ApiOperation({ summary: 'Confirm a plan payment' })
+  verifySubscription(@CurrentUser('id') userId: string, @Param('reference') reference: string) {
+    return this.payments.verify(userId, reference);
   }
 
-  @ApiBearerAuth('access-token')
+  @Roles(AccountType.CLIENT, AccountType.BOTH)
   @Post('jobs/:jobId/feature')
-  @ApiOperation({ summary: 'Promote a job from wallet balance' })
-  featureJob(
-    @CurrentUser('id') userId: string,
-    @Param('jobId') jobId: string,
-    @Body() dto: FeatureJobDto,
-  ) {
-    return this.payments.featureJob(userId, jobId, dto.visibility as JobVisibility);
+  @ApiOperation({ summary: 'Promote a job' })
+  featureJob(@CurrentUser('id') userId: string, @Param('jobId') jobId: string, @Body() dto: FeatureJobDto) {
+    return this.payments.featureJob(userId, jobId, dto.visibility, dto.durationDays, dto.source, dto.callbackUrl);
+  }
+
+  @Get('jobs/feature/verify/:reference')
+  @ApiOperation({ summary: 'Confirm a promotion payment' })
+  verifyFeature(@CurrentUser('id') userId: string, @Param('reference') reference: string) {
+    return this.payments.verify(userId, reference);
   }
 }

@@ -1,0 +1,39 @@
+/**
+ * Every platform setting an admin can change, with its default. A key missing from the
+ * platform_settings table falls back to the value here, so the app works on an empty database.
+ */
+export const SETTING_DEFAULTS = {
+  /** Monthly price in naira per paid plan (matches the public pricing page). */
+  'plans.prices': { PROFESSIONAL: 2000, BUSINESS: 5000 } as Record<string, number>,
+  /** Job applications a worker on the free plan can send per calendar month. */
+  'plans.freeApplicationLimit': 5,
+  /** Share of a released escrow kept by the platform. Paid plans get the reduced rate. */
+  'fees.commissionRate': 0.05,
+  'fees.reducedCommissionRate': 0.03,
+  /** Price in naira to promote a job, by visibility. */
+  'fees.promotionPrices': { FEATURED: 3000, URGENT: 2000, SPONSORED: 5000 } as Record<string, number>,
+  'fees.promotionDays': 7,
+  /** Smallest wallet top-up and withdrawal, in naira. */
+  'payments.minimumDeposit': 100,
+  'payments.minimumWithdrawal': 1000,
+  /** Maximum distance, in km, between a user's GPS fix and the community they pick. */
+  'locations.verificationRadiusKm': 25,
+  /** Default search radius for nearby jobs. */
+  'locations.defaultJobRadiusKm': 10,
+  /** Weights used to rank workers for a job and jobs for a worker. */
+  'matching.weights': { skill: 25, state: 30, lga: 20, community: 25, available: 10, rating: 5 } as Record<string, number>,
+  'matching.minimumScore': 1,
+  /** New jobs need admin approval before they go live. */
+  'moderation.requireJobApproval': false,
+  /** Words that flag a job or message for review. */
+  'moderation.blockedWords': [] as string[],
+  /** Sign-in rules. */
+  'auth.requireEmailVerification': true,
+  'auth.allowSelfRegistration': true,
+  /** Notification types sent to everyone unless they opt out. */
+  'notifications.defaults': { JOB_ALERT: true, APPLICATION: true, MESSAGE: true, PAYMENT: true, REVIEW: true, VERIFICATION: true, SYSTEM: true } as Record<string, boolean>,
+  /** External job feeds. */
+  'integrations.autoSyncHours': 24,
+};
+
+export type SettingKey = keyof typeof SETTING_DEFAULTS;

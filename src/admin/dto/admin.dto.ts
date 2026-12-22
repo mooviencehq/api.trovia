@@ -1,43 +1,116 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { AccountType, JobStatus, UserStatus } from '../../entities';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsDefined, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  AccountType,
+  ApplicationStatus,
+  DisputeStatus,
+  JobStatus,
+  JobVisibility,
+  ReportStatus,
+  SubscriptionPlan,
+  SubscriptionStatus,
+  TransactionStatus,
+  TransactionType,
+  UserStatus,
+  VerificationStatus,
+} from '../../entities';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 
-export { AdminJobsQueryDto as AdminQueryDto };
-export { UpdateSettingDto as UpdatePlatformSettingDto };
-
 export class AdminUsersQueryDto extends PaginationDto {
-  @ApiPropertyOptional({ enum: AccountType })
-  @IsEnum(AccountType)
-  @IsOptional()
-  accountType?: AccountType;
-
-  @ApiPropertyOptional({ enum: UserStatus })
-  @IsEnum(UserStatus)
-  @IsOptional()
-  status?: UserStatus;
+  @ApiPropertyOptional({ enum: AccountType }) @IsEnum(AccountType) @IsOptional() accountType?: AccountType;
+  @ApiPropertyOptional({ enum: UserStatus }) @IsEnum(UserStatus) @IsOptional() status?: UserStatus;
+  @ApiPropertyOptional({ enum: ['true', 'pending'] }) @IsString() @IsOptional() verified?: string;
+  @ApiPropertyOptional({ enum: ['workers', 'clients'] }) @IsString() @IsOptional() role?: string;
+  @ApiPropertyOptional({ enum: ['newest', 'trust', 'trust_low'] }) @IsString() @IsOptional() sort?: string;
 }
 
 export class AdminJobsQueryDto extends PaginationDto {
-  @ApiPropertyOptional({ enum: JobStatus })
-  @IsEnum(JobStatus)
-  @IsOptional()
-  status?: JobStatus;
+  @ApiPropertyOptional({ enum: JobStatus }) @IsEnum(JobStatus) @IsOptional() status?: JobStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() promoted?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() reported?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() external?: string;
+}
+
+export class AdminApplicationsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: ApplicationStatus }) @IsEnum(ApplicationStatus) @IsOptional() status?: ApplicationStatus;
+}
+
+export class AdminTransactionsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: TransactionStatus }) @IsEnum(TransactionStatus) @IsOptional() status?: TransactionStatus;
+  @ApiPropertyOptional({ enum: TransactionType }) @IsEnum(TransactionType) @IsOptional() type?: TransactionType;
+}
+
+export class AdminSubscriptionsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: SubscriptionPlan }) @IsEnum(SubscriptionPlan) @IsOptional() plan?: SubscriptionPlan;
+  @ApiPropertyOptional({ enum: SubscriptionStatus }) @IsEnum(SubscriptionStatus) @IsOptional() status?: SubscriptionStatus;
+}
+
+export class AdminReportsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: ReportStatus }) @IsEnum(ReportStatus) @IsOptional() status?: ReportStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() targetType?: string;
+}
+
+export class AdminDisputesQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: DisputeStatus }) @IsEnum(DisputeStatus) @IsOptional() status?: DisputeStatus;
+}
+
+export class AdminAuditQueryDto extends PaginationDto {
+  @ApiPropertyOptional() @IsString() @IsOptional() entity?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() action?: string;
+}
+
+export class AdminLocationLogsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsString() @IsOptional() verified?: string;
+}
+
+export class AdminVerificationQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: VerificationStatus }) @IsEnum(VerificationStatus) @IsOptional() status?: VerificationStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() type?: string;
 }
 
 export class UpdateUserStatusDto {
-  @ApiPropertyOptional({ enum: UserStatus })
-  @IsEnum(UserStatus)
-  status: UserStatus;
+  @ApiProperty({ enum: UserStatus }) @IsEnum(UserStatus) status: UserStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() @MaxLength(500) reason?: string;
+}
+
+export class UpdateTrustScoreDto {
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(0) @Max(100) trustScore: number;
+}
+
+export class UpdateJobStatusDto {
+  @ApiProperty({ enum: JobStatus }) @IsEnum(JobStatus) status: JobStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() @MaxLength(500) reason?: string;
+}
+
+export class PromoteJobDto {
+  @ApiProperty({ enum: JobVisibility }) @IsEnum(JobVisibility) visibility: JobVisibility;
+  @ApiPropertyOptional() @Type(() => Number) @IsInt() @Min(1) @Max(90) @IsOptional() days?: number;
+}
+
+export class UpdateReportDto {
+  @ApiProperty({ enum: ReportStatus }) @IsEnum(ReportStatus) status: ReportStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() note?: string;
+}
+
+export class ResolveDisputeDto {
+  @ApiProperty({ enum: DisputeStatus }) @IsEnum(DisputeStatus) status: DisputeStatus;
+  @ApiPropertyOptional() @IsString() @IsOptional() @MaxLength(2000) resolution?: string;
 }
 
 export class UpdateSettingDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  key?: string;
+  @ApiProperty({ description: 'New value; must match the setting type' }) @IsDefined() value: unknown;
+}
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  value?: unknown;
+export class AnnouncementDto {
+  @ApiProperty() @IsString() @MinLength(3) @MaxLength(120) title: string;
+  @ApiProperty() @IsString() @MinLength(3) @MaxLength(2000) body: string;
+  @ApiProperty({ enum: ['ALL', 'WORKERS', 'CLIENTS', 'ADMINS'] }) @IsIn(['ALL', 'WORKERS', 'CLIENTS', 'ADMINS']) audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'ADMINS';
+  @ApiPropertyOptional({ enum: ['in_app', 'push'] }) @IsString() @IsOptional() channel?: string;
+}
+
+export class CreateAdminDto {
+  @ApiProperty() @IsEmail() email: string;
+  @ApiProperty() @IsString() @MinLength(2) fullName: string;
+  @ApiProperty() @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,}$/, { message: 'Password needs at least 8 characters with a letter and a number' }) password: string;
 }

@@ -1,4 +1,5 @@
 import {
+  ParseUUIDPipe,
   Body,
   Controller,
   Delete,
@@ -6,9 +7,11 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Public } from '../common/decorators/public.decorator';
 import {
   AddSkillDto,
   CreateSavedSearchDto,
@@ -16,6 +19,7 @@ import {
   UpdateClientProfileDto,
   UpdateUserDto,
   UpdateWorkerProfileDto,
+  WorkerSearchDto,
 } from './dto/users.dto';
 import { UsersService } from './users.service';
 
@@ -153,9 +157,54 @@ export class UsersController {
     return this.users.deleteSavedSearch(userId, id);
   }
 
+  @Public()
+  @Get('workers')
+  @ApiOperation({ summary: 'Search pros (public directory)' })
+  workers(@Query() query: WorkerSearchDto) {
+    return this.users.searchWorkers(query);
+  }
+
+  @Get('me/saved-workers')
+  @ApiOperation({ summary: 'Pros I have saved' })
+  savedWorkers(@CurrentUser('id') userId: string) {
+    return this.users.savedWorkers(userId);
+  }
+
+  @Post('me/saved-workers/:workerId')
+  @ApiOperation({ summary: 'Save a pro' })
+  saveWorker(
+    @CurrentUser('id') userId: string,
+    @Param('workerId') workerId: string,
+    @Body('note') note?: string,
+  ) {
+    return this.users.saveWorker(userId, workerId, note);
+  }
+
+  @Delete('me/saved-workers/:workerId')
+  @ApiOperation({ summary: 'Remove a saved pro' })
+  unsaveWorker(@CurrentUser('id') userId: string, @Param('workerId') workerId: string) {
+    return this.users.unsaveWorker(userId, workerId);
+  }
+
+  @Get('me/notification-preferences')
+  @ApiOperation({ summary: 'Which notification types I receive' })
+  notificationPreferences(@CurrentUser('id') userId: string) {
+    return this.users.notificationPreferences(userId);
+  }
+
+  @Patch('me/notification-preferences')
+  @ApiOperation({ summary: 'Turn notification types on or off' })
+  updateNotificationPreferences(
+    @CurrentUser('id') userId: string,
+    @Body() prefs: Record<string, boolean>,
+  ) {
+    return this.users.updateNotificationPreferences(userId, prefs);
+  }
+
+  @Public()
   @Get(':id')
   @ApiOperation({ summary: 'Get a public profile' })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', new ParseUUIDPipe({ errorHttpStatusCode: 404 })) id: string) {
     return this.users.findPublicProfile(id);
   }
 }

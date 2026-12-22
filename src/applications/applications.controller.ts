@@ -37,14 +37,32 @@ export class ApplicationsController {
   mine(
     @CurrentUser('id') userId: string,
     @Query('status') status?: ApplicationStatus,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.applications.mine(userId, status);
+    const p = Math.max(1, Number(page) || 1);
+    const l = Math.min(100, Math.max(1, Number(limit) || 50));
+    return this.applications.mine(userId, status, p, l);
+  }
+
+  @Roles(AccountType.CLIENT, AccountType.BOTH, AccountType.ADMIN)
+  @Get('received')
+  @ApiOperation({ summary: 'Every application on my jobs, as a client' })
+  received(
+    @CurrentUser('id') userId: string,
+    @Query('status') status?: ApplicationStatus,
+    @Query('jobId') jobId?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.applications.received(userId, { status, jobId, search, page: Number(page), limit: Number(limit) });
   }
 
   @Get('job/:jobId')
   @ApiOperation({ summary: 'List applications for one of my jobs' })
-  forJob(@CurrentUser() user: AuthUser, @Param('jobId') jobId: string) {
-    return this.applications.forJob(user.id, jobId, user.accountType);
+  forJob(@CurrentUser() user: AuthUser, @Param('jobId') jobId: string, @Query('status') status?: ApplicationStatus) {
+    return this.applications.forJob(user.id, jobId, user.accountType, status);
   }
 
   @Get(':id')
@@ -62,7 +80,7 @@ export class ApplicationsController {
   ) {
     return this.applications.updateStatus(
       user.id,
-      user.accountType,
+      user.accountType as AccountType,
       id,
       dto.status,
     );

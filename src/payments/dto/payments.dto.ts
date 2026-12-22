@@ -1,76 +1,100 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { JobVisibility, SubscriptionPlan } from '../../entities';
-import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
+import { JobVisibility, SubscriptionPlan, TransactionStatus, TransactionType } from '../../entities';
+import { PaginationDto } from '../../common/dto/pagination.dto';
+
+const SOURCES = ['wallet', 'card'] as const;
 
 export class InitializePaymentDto {
-  @ApiProperty({ description: 'Amount in Naira' })
+  @ApiProperty({ description: 'Amount in naira' })
+  @Type(() => Number)
   @IsInt()
-  @Min(100)
+  @Min(1)
   amount: number;
 
-  @ApiPropertyOptional({ description: 'Receipt email (defaults to account email)' })
-  @IsString()
-  @IsOptional()
-  email?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  jobId?: string;
-
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Where Paystack returns the user (must be on the frontend)' })
   @IsString()
   @IsOptional()
   callbackUrl?: string;
 }
 
 export class EscrowDepositDto {
-  @ApiProperty()
-  @IsString()
-  jobId: string;
+  @ApiProperty() @IsString() jobId: string;
 
-  @ApiProperty({ description: 'Amount in Naira' })
+  @ApiProperty({ description: 'Amount in naira' })
+  @Type(() => Number)
   @IsInt()
   @Min(100)
   amount: number;
+
+  @ApiPropertyOptional({ enum: SOURCES, default: 'card' }) @IsIn(SOURCES) @IsOptional() source?: 'wallet' | 'card';
+  @ApiPropertyOptional() @IsString() @IsOptional() callbackUrl?: string;
 }
 
 export class ReleaseEscrowDto {
-  @ApiProperty()
+  @ApiProperty() @IsString() jobId: string;
+  @ApiPropertyOptional({ description: 'Which hired worker to pay (needed when several were hired)' })
   @IsString()
-  jobId: string;
+  @IsOptional()
+  workerId?: string;
+  @ApiPropertyOptional({ description: 'Part-payment in naira; defaults to everything held' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  amount?: number;
+}
+
+export class RefundEscrowDto {
+  @ApiProperty() @IsString() jobId: string;
 }
 
 export class WithdrawDto {
-  @ApiProperty({ description: 'Amount in Naira' })
+  @ApiProperty({ description: 'Amount in naira' })
+  @Type(() => Number)
   @IsInt()
-  @Min(100)
+  @Min(1)
   amount: number;
 }
 
 export class SubscribeDto {
-  @ApiProperty({ enum: SubscriptionPlan })
-  @IsEnum(SubscriptionPlan)
-  plan: SubscriptionPlan;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  callbackUrl?: string;
+  @ApiProperty({ enum: SubscriptionPlan }) @IsEnum(SubscriptionPlan) plan: SubscriptionPlan;
+  @ApiPropertyOptional({ enum: SOURCES, default: 'card' }) @IsIn(SOURCES) @IsOptional() source?: 'wallet' | 'card';
+  @ApiPropertyOptional() @IsString() @IsOptional() callbackUrl?: string;
 }
 
 export class FeatureJobDto {
-  @ApiProperty({ enum: JobVisibility })
-  @IsEnum(JobVisibility)
-  visibility: JobVisibility;
+  @ApiProperty({ enum: JobVisibility }) @IsEnum(JobVisibility) visibility: JobVisibility;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ description: 'How long the promotion runs', default: 7 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
   @IsOptional()
-  callbackUrl?: string;
+  durationDays?: number;
+
+  @ApiPropertyOptional({ enum: SOURCES, default: 'card' }) @IsIn(SOURCES) @IsOptional() source?: 'wallet' | 'card';
+  @ApiPropertyOptional() @IsString() @IsOptional() callbackUrl?: string;
 }
 
-export { InitializePaymentDto as FundWalletDto };
-export { SubscribeDto as CreateSubscriptionDto };
-export { FeatureJobDto as FeaturedListingDto };
-export { WithdrawDto as UpdateBankAccountDto };
+export class UpdateBankAccountDto {
+  @ApiProperty({ example: '0123456789' })
+  @Matches(/^\d{10}$/, { message: 'Account number must be 10 digits' })
+  accountNumber: string;
+
+  @ApiProperty({ example: '058', description: 'Paystack bank code' })
+  @IsString()
+  bankCode: string;
+
+  @ApiPropertyOptional({ description: 'Used if Paystack does not return a name' })
+  @IsString()
+  @IsOptional()
+  accountName?: string;
+}
+
+export class TransactionsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: TransactionType }) @IsEnum(TransactionType) @IsOptional() type?: TransactionType;
+  @ApiPropertyOptional({ enum: TransactionStatus }) @IsEnum(TransactionStatus) @IsOptional() status?: TransactionStatus;
+}

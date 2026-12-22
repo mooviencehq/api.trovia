@@ -9,7 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AccountType } from '../entities';
+import { AccountType, JobStatus } from '../entities';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -46,6 +46,12 @@ export class JobsController {
   @ApiOperation({ summary: 'Jobs posted by the current client' })
   mine(@CurrentUser('id') userId: string, @Query() query: JobQueryDto) {
     return this.jobs.myJobs(userId, query);
+  }
+
+  @Roles(AccountType.WORKER, AccountType.BOTH)
+  @Get('hired')
+  hired(@CurrentUser('id') userId: string, @Query('status') status?: JobStatus) {
+    return this.jobs.hiredJobs(userId, status);
   }
 
   @Public()
@@ -96,6 +102,12 @@ export class JobsController {
   }
 
   @ApiBearerAuth('access-token')
+  @Roles(AccountType.CLIENT, AccountType.BOTH, AccountType.ADMIN)
+  @Post(':id/complete')
+  complete(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.jobs.complete(userId, id);
+  }
+
   @Roles(AccountType.CLIENT, AccountType.BOTH, AccountType.ADMIN)
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a job' })

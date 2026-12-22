@@ -1,4 +1,5 @@
 import {
+  Patch,
   Body,
   Controller,
   Get,
@@ -50,5 +51,10 @@ export class MessagesController {
   @ApiOperation({ summary: 'Count unread messages' })
   unread(@CurrentUser('id') userId: string) {
     return this.messages.unreadCount(userId).then((count) => ({ count }));
+  }
+
+  @Patch('threads/:id/read')
+  markRead(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.messages.markRead(id, userId);
   }
 }

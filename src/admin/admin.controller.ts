@@ -1,86 +1,196 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Patch,
-  Post,
-  Query,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { JobStatus } from '../entities';
+import { AccountType } from '../entities';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { PaginationDto } from '../common/dto/pagination.dto';
 import { AdminService } from './admin.service';
 import {
+  AdminApplicationsQueryDto,
+  AdminAuditQueryDto,
+  AdminDisputesQueryDto,
   AdminJobsQueryDto,
+  AdminLocationLogsQueryDto,
+  AdminReportsQueryDto,
+  AdminSubscriptionsQueryDto,
+  AdminTransactionsQueryDto,
   AdminUsersQueryDto,
+  AdminVerificationQueryDto,
+  AnnouncementDto,
+  CreateAdminDto,
+  PromoteJobDto,
+  ResolveDisputeDto,
+  UpdateJobStatusDto,
+  UpdateReportDto,
   UpdateSettingDto,
+  UpdateTrustScoreDto,
   UpdateUserStatusDto,
 } from './dto/admin.dto';
 
 @ApiTags('Admin')
 @ApiBearerAuth('access-token')
+@Roles(AccountType.ADMIN)
 @Controller('admin')
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
+  @Get('nav-counts')
+  @ApiOperation({ summary: 'Items waiting for an admin, for sidebar badges' })
+  navCounts() {
+    return this.admin.navCounts();
+  }
+
   @Get('overview')
-  @ApiOperation({ summary: 'Platform overview metrics' })
+  @ApiOperation({ summary: 'Platform totals, 14-day activity and latest records' })
   overview() {
     return this.admin.overview();
   }
 
+  // users
   @Get('users')
-  @ApiOperation({ summary: 'List and search users' })
-  users(@Query() query: AdminUsersQueryDto) {
-    return this.admin.users(query);
+  users(@Query() q: AdminUsersQueryDto) {
+    return this.admin.listUsers(q);
+  }
+
+  @Get('users/:id')
+  user(@Param('id') id: string) {
+    return this.admin.userDetail(id);
   }
 
   @Patch('users/:id/status')
-  @ApiOperation({ summary: 'Suspend or reactivate a user' })
-  updateUser(@Param('id') id: string, @Body() dto: UpdateUserStatusDto) {
-    return this.admin.updateUserStatus(id, { status: dto.status });
+  userStatus(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: UpdateUserStatusDto) {
+    return this.admin.updateUserStatus(actor, id, dto.status, dto.reason);
   }
 
+  @Patch('users/:id/trust-score')
+  trustScore(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: UpdateTrustScoreDto) {
+    return this.admin.updateTrustScore(actor, id, dto.trustScore);
+  }
+
+  @Get('admins')
+  admins() {
+    return this.admin.admins();
+  }
+
+  @Post('admins')
+  createAdmin(@CurrentUser('id') actor: string, @Body() dto: CreateAdminDto) {
+    return this.admin.createAdmin(actor, dto);
+  }
+
+  @Get('location-logs')
+  locationLogs(@Query() q: AdminLocationLogsQueryDto) {
+    return this.admin.locationLogs(q);
+  }
+
+  @Get('verification')
+  verification(@Query() q: AdminVerificationQueryDto) {
+    return this.admin.verificationQueue(q);
+  }
+
+  // jobs
   @Get('jobs')
-  @ApiOperation({ summary: 'List all jobs' })
-  jobs(@Query() query: AdminJobsQueryDto) {
-    return this.admin.jobs(query);
+  jobs(@Query() q: AdminJobsQueryDto) {
+    return this.admin.listJobs(q);
   }
 
   @Patch('jobs/:id/status')
-  @ApiOperation({ summary: 'Moderate a job status' })
-  updateJob(@Param('id') id: string, @Body('status') status: JobStatus) {
-    return this.admin.updateJob(id, { status });
+  jobStatus(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: UpdateJobStatusDto) {
+    return this.admin.updateJobStatus(actor, id, dto.status, dto.reason);
   }
 
+  @Patch('jobs/:id/promotion')
+  promote(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: PromoteJobDto) {
+    return this.admin.promoteJob(actor, id, dto.visibility, dto.days);
+  }
+
+  @Get('applications')
+  applications(@Query() q: AdminApplicationsQueryDto) {
+    return this.admin.listApplications(q);
+  }
+
+  // money
   @Get('transactions')
-  @ApiOperation({ summary: 'List all transactions' })
-  transactions(@Query() query: { page?: number; limit?: number; status?: any }) {
-    return this.admin.transactions(query);
+  transactions(@Query() q: AdminTransactionsQueryDto) {
+    return this.admin.listTransactions(q);
+  }
+
+  @Get('finance')
+  @ApiOperation({ summary: 'Revenue, money flows and 12-month series' })
+  finance() {
+    return this.admin.finance();
   }
 
   @Get('subscriptions')
-  @ApiOperation({ summary: 'List all subscriptions' })
-  subscriptions() {
-    return this.admin.subscriptions();
+  subscriptions(@Query() q: AdminSubscriptionsQueryDto) {
+    return this.admin.listSubscriptions(q);
+  }
+
+  @Get('subscriptions/free')
+  freePlan(@Query() q: PaginationDto) {
+    return this.admin.freePlanUsers(q);
+  }
+
+  // trust
+  @Get('reports')
+  reports(@Query() q: AdminReportsQueryDto) {
+    return this.admin.listReports(q);
+  }
+
+  @Patch('reports/:id')
+  report(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: UpdateReportDto) {
+    return this.admin.updateReport(actor, id, dto.status, dto.note);
+  }
+
+  @Get('disputes')
+  disputes(@Query() q: AdminDisputesQueryDto) {
+    return this.admin.listDisputes(q);
+  }
+
+  @Patch('disputes/:id')
+  dispute(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: ResolveDisputeDto) {
+    return this.admin.resolveDispute(actor, id, dto.status, dto.resolution);
+  }
+
+  // other lists
+  @Get('saved-searches')
+  savedSearches(@Query() q: PaginationDto) {
+    return this.admin.listSavedSearches(q);
+  }
+
+  @Get('threads')
+  @ApiOperation({ summary: 'Conversation metadata (no message content)' })
+  threads(@Query() q: PaginationDto) {
+    return this.admin.listThreads(q);
   }
 
   @Get('audit-logs')
-  @ApiOperation({ summary: 'List audit logs' })
-  auditLogs(@Query() query: { page?: number; limit?: number; entity?: string; actorId?: string }) {
-    return this.admin.auditLogs(query);
+  auditLogs(@Query() q: AdminAuditQueryDto) {
+    return this.admin.listAuditLogs(q);
   }
 
+  // settings & announcements
   @Get('settings')
-  @ApiOperation({ summary: 'List platform settings' })
   settings() {
-    return this.admin.settings();
+    return this.admin.settingsAll();
   }
 
-  @Post('settings')
-  @ApiOperation({ summary: 'Create or update a platform setting' })
-  setSetting(@Body() dto: { key: string; value: any }) {
-    return this.admin.updateSetting(dto.key, dto.value);
+  @Patch('settings/:key')
+  setSetting(@CurrentUser('id') actor: string, @Param('key') key: string, @Body() dto: UpdateSettingDto) {
+    return this.admin.setSetting(actor, key, dto.value);
+  }
+
+  @Delete('settings/:key')
+  resetSetting(@CurrentUser('id') actor: string, @Param('key') key: string) {
+    return this.admin.resetSetting(actor, key);
+  }
+
+  @Get('announcements')
+  announcements(@Query() q: PaginationDto) {
+    return this.admin.announcements(q);
+  }
+
+  @Post('announcements')
+  announce(@CurrentUser('id') actor: string, @Body() dto: AnnouncementDto) {
+    return this.admin.announce(actor, dto);
   }
 }

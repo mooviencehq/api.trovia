@@ -9,9 +9,10 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { Relation } from 'typeorm';
 import { AccountType, BadgeType, UserStatus, VerificationStatus } from './enums';
 import { Community, Lga, State, Ward } from './location.entity';
-import { Category } from './category.entity';
+import { Category, Skill } from './category.entity';
 
 @Entity('users')
 export class User {
@@ -48,8 +49,16 @@ export class User {
   @Column({ default: false })
   twoFactorEnabled: boolean;
 
+  /** Notification types the user has switched off, e.g. { MESSAGE: false }. Missing keys mean on. */
+  @Column({ type: 'jsonb', nullable: true })
+  notificationPreferences: Record<string, boolean> | null;
+
   @Column({ nullable: true })
   twoFactorSecret: string;
+
+  /** Set whenever the password changes; tokens issued before this are rejected. */
+  @Column({ type: 'timestamptz', nullable: true })
+  passwordChangedAt: Date | null;
 
   @Column({ default: 50 })
   trustScore: number;
@@ -104,13 +113,13 @@ export class User {
   lastLocationCheckAt: Date;
 
   @OneToOne(() => WorkerProfile, (profile) => profile.user, { cascade: true })
-  workerProfile: WorkerProfile;
+  workerProfile: Relation<WorkerProfile>;
 
   @OneToOne(() => ClientProfile, (profile) => profile.user, { cascade: true })
-  clientProfile: ClientProfile;
+  clientProfile: Relation<ClientProfile>;
 
   @OneToOne(() => Wallet, (wallet) => wallet.user, { cascade: true })
-  wallet: Wallet;
+  wallet: Relation<Wallet>;
 
   @OneToMany(() => VerificationBadge, (badge) => badge.user)
   badges: VerificationBadge[];
@@ -120,6 +129,12 @@ export class User {
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  /** Keeps credentials out of every API response, including users loaded as relations. */
+  toJSON() {
+    const { passwordHash, twoFactorSecret, ...safe } = this as any;
+    return safe;
+  }
 }
 
 @Entity('worker_profiles')
@@ -163,6 +178,10 @@ export class WorkerProfile {
 
   @Column({ default: 0 })
   reviewCount: number;
+
+  /** Paid-plan workers are listed first in search until this date. */
+  @Column({ type: 'timestamptz', nullable: true })
+  featuredUntil: Date | null;
 
   @OneToMany(() => WorkerSkill, (skill) => skill.worker)
   skills: WorkerSkill[];
@@ -251,25 +270,6 @@ export class PortfolioItem {
   createdAt: Date;
 }
 
-@Entity('skills')
-export class Skill {
-  @PrimaryGeneratedColumn('uuid')
-  id: string;
-
-  @Column({ unique: true })
-  name: string;
-
-  @Column({ nullable: true })
-  categoryId: string;
-
-  @ManyToOne(() => Category, (category) => category.skills, { nullable: true })
-  @JoinColumn({ name: 'categoryId' })
-  category: Category;
-
-  @CreateDateColumn()
-  createdAt: Date;
-}
-
 @Entity('worker_skills')
 export class WorkerSkill {
   @Column()
@@ -353,6 +353,10 @@ export class Otp {
 
   @Column({ nullable: true })
   consumedAt: Date;
+
+  /** Failed verification attempts against this code. */
+  @Column({ default: 0 })
+  attempts: number;
 
   @CreateDateColumn()
   createdAt: Date;

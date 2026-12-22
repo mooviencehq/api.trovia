@@ -2,7 +2,8 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
-import { Public } from '../common/decorators/public.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { AccountType } from '../entities';
 import { MatchingService } from './matching.service';
 
 @ApiTags('Matching')
@@ -35,9 +36,16 @@ export class MatchingController {
     );
   }
 
+  @Roles(AccountType.ADMIN)
   @Get('activity')
-  @ApiOperation({ summary: 'Matching activity summary' })
-  activity(@CurrentUser('id') userId: string) {
-    return this.matching.activity(userId);
+  @ApiOperation({ summary: 'Matching activity across the platform (admin)' })
+  activity(@Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.matching.activity({ page: Number(page), limit: Number(limit) });
+  }
+
+  @Get('suggested-workers')
+  @ApiOperation({ summary: 'Top-rated available workers' })
+  suggested(@Query('limit') limit = 10) {
+    return this.matching.suggestedWorkers(Number(limit));
   }
 }

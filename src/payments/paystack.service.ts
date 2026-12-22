@@ -66,6 +66,24 @@ export class PaystackService {
     }
   }
 
+  private bankCache: { at: number; banks: { name: string; code: string }[] } | null = null;
+
+  /** Nigerian banks Paystack can pay out to, cached for a day. */
+  async listBanks() {
+    if (this.bankCache && Date.now() - this.bankCache.at < 86_400_000) return this.bankCache.banks;
+    try {
+      const { data } = await this.client.get('/bank', { params: { country: 'nigeria', currency: 'NGN', perPage: 200 } });
+      const banks = (data.data as { name: string; code: string; active: boolean }[])
+        .filter((b) => b.active !== false)
+        .map((b) => ({ name: b.name, code: b.code }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      this.bankCache = { at: Date.now(), banks };
+      return banks;
+    } catch (error) {
+      throw new BadGatewayException(this.describe(error, 'Unable to load banks'));
+    }
+  }
+
   async resolveAccount(accountNumber: string, bankCode: string) {
     try {
       const { data } = await this.client.get('/bank/resolve', {

@@ -1,38 +1,64 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuditLog, Dispute, DisputeStatus, Job, Report, ReportStatus, User, UserStatus } from '../entities';
+import { AuditLog, Dispute, DisputeStatus, Job, Report, ReportStatus, User, UserStatus, VerificationBadge, VerificationStatus } from '../entities';
 import {
   CreateDisputeDto,
   CreateReportDto,
   ResolveDisputeDto,
+  ReviewVerificationDto,
+  SubmitVerificationDto,
   UpdateUserStatusDto,
 } from './dto/trust.dto';
+import { relationsOf } from '../common/utils/relations';
 
 @Injectable()
 export class TrustService {
   constructor(
-    @InjectRepository(Report) private readonly reports: Repository<Report>,
+    @InjectRepository(Report) private readonly reportsRepo: Repository<Report>,
     @InjectRepository(Dispute) private readonly disputes: Repository<Dispute>,
     @InjectRepository(AuditLog) private readonly auditLogs: Repository<AuditLog>,
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
+    @InjectRepository(VerificationBadge) private readonly badges: Repository<VerificationBadge>,
   ) {}
 
   myBadges(userId: string) {
-    return this.users.findOne({ where: { id: userId }, relations: ['badges'] as any });
+    return this.badges.find({ where: { userId }, order: { createdAt: 'DESC' } });
   }
 
-  submitVerification(userId: string, dto: any) {
-    return this.audit(userId, 'VERIFICATION_SUBMITTED', 'User', userId, dto);
+  /** Files a badge request for admin review; an already pending or verified badge is not duplicated. */
+  async submitVerification(userId: string, dto: SubmitVerificationDto) {
+    const existing = await this.badges.findOne({ where: { userId, type: dto.type } });
+    if (existing?.status === VerificationStatus.VERIFIED) {
+      throw new BadRequestException('This badge is already verified');
+    }
+    const badge = existing ?? this.badges.create({ userId, type: dto.type });
+    badge.status = VerificationStatus.PENDING;
+    if (dto.documentUrl !== undefined) badge.documentUrl = dto.documentUrl;
+    if (dto.note !== undefined) badge.note = dto.note;
+    const saved = await this.badges.save(badge);
+    await this.audit(userId, 'VERIFICATION_SUBMITTED', 'VerificationBadge', saved.id, { type: dto.type });
+    return saved;
   }
 
   pendingVerifications() {
-    return this.users.find({ where: { status: 'PENDING' as any } });
+    return this.badges.find({
+      where: { status: VerificationStatus.PENDING },
+      relations: { user: true },
+      order: { createdAt: 'ASC' },
+    });
   }
 
-  reviewVerification(id: string, dto: any) {
-    return this.updateUserStatus(id, dto);
+  async reviewVerification(id: string, dto: ReviewVerificationDto) {
+    const badge = await this.badges.findOne({ where: { id } });
+    if (!badge) throw new NotFoundException('Verification request not found');
+    badge.status = dto.status;
+    badge.verifiedAt = dto.status === VerificationStatus.VERIFIED ? new Date() : (null as any);
+    if (dto.note !== undefined) badge.note = dto.note;
+    await this.badges.save(badge);
+    await this.audit(undefined, 'VERIFICATION_REVIEWED', 'VerificationBadge', id, { status: dto.status });
+    return badge;
   }
 
   myDisputes(userId: string) {
@@ -47,13 +73,13 @@ export class TrustService {
     return this.report(reporterId, dto);
   }
 
-  reports() {
-    return this.listReports({});
+  reports(query: { page?: number; limit?: number; status?: ReportStatus } = {}) {
+    return this.listReports(query);
   }
 
   async report(reporterId: string, dto: CreateReportDto) {
-    return this.reports.save(
-      this.reports.create({
+    return this.reportsRepo.save(
+      this.reportsRepo.create({
         reporterId,
         targetType: dto.targetType,
         targetId: dto.targetId,
@@ -68,10 +94,10 @@ export class TrustService {
     const limit = query.limit ?? 20;
     const where: any = {};
     if (query.status) where.status = query.status;
-    const total = await this.reports.count({ where });
-    const items = await this.reports.find({
+    const total = await this.reportsRepo.count({ where });
+    const items = await this.reportsRepo.find({
       where,
-      relations: ['reporter'] as any,
+      relations: relationsOf(['reporter']),
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -80,17 +106,22 @@ export class TrustService {
   }
 
   async updateReportStatus(id: string, status: ReportStatus) {
-    const report = await this.reports.findOne({ where: { id } });
+    const report = await this.reportsRepo.findOne({ where: { id } });
     if (!report) throw new NotFoundException('Report not found');
     report.status = status;
-    await this.reports.save(report);
+    await this.reportsRepo.save(report);
     return report;
   }
 
   async createDispute(userId: string, dto: CreateDisputeDto) {
-    const job = await this.jobs.findOne({ where: { id: dto.jobId } });
-    if (!job) throw new NotFoundException('Job not found');
-    const againstId = job.clientId === userId ? (dto.againstId || job.clientId) : job.clientId;
+    // The client opens against the named party; anyone else's dispute on a job is against its client.
+    let againstId = dto.againstId;
+    if (dto.jobId) {
+      const job = await this.jobs.findOne({ where: { id: dto.jobId } });
+      if (!job) throw new NotFoundException('Job not found');
+      if (job.clientId !== userId) againstId = job.clientId;
+    }
+    if (againstId === userId) throw new BadRequestException('You cannot open a dispute against yourself');
     const dispute = await this.disputes.save(
       this.disputes.create({
         reference: `DISP-${Date.now()}`,
@@ -102,7 +133,7 @@ export class TrustService {
         status: DisputeStatus.OPEN,
       }),
     );
-    return this.disputes.findOne({ where: { id: dispute.id }, relations: ['openedBy', 'against', 'job'] as any });
+    return this.disputes.findOne({ where: { id: dispute.id }, relations: relationsOf(['openedBy', 'against', 'job']) });
   }
 
   async listDisputes(query: { page?: number; limit?: number; status?: DisputeStatus }) {
@@ -113,7 +144,7 @@ export class TrustService {
     const total = await this.disputes.count({ where });
     const items = await this.disputes.find({
       where,
-      relations: ['openedBy', 'against', 'job'] as any,
+      relations: relationsOf(['openedBy', 'against', 'job']),
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -122,7 +153,7 @@ export class TrustService {
   }
 
   async getDispute(id: string) {
-    const dispute = await this.disputes.findOne({ where: { id }, relations: ['openedBy', 'against', 'job'] as any });
+    const dispute = await this.disputes.findOne({ where: { id }, relations: relationsOf(['openedBy', 'against', 'job']) });
     if (!dispute) throw new NotFoundException('Dispute not found');
     return dispute;
   }
@@ -131,7 +162,7 @@ export class TrustService {
     const dispute = await this.disputes.findOne({ where: { id } });
     if (!dispute) throw new NotFoundException('Dispute not found');
     dispute.status = dto.status;
-    dispute.resolution = dto.resolution;
+    if (dto.resolution !== undefined) dispute.resolution = dto.resolution;
     dispute.resolvedAt = new Date();
     await this.disputes.save(dispute);
     return dispute;
@@ -152,7 +183,7 @@ export class TrustService {
     const total = await this.auditLogs.count({ where });
     const items = await this.auditLogs.find({
       where,
-      relations: ['actor'] as any,
+      relations: relationsOf(['actor']),
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,

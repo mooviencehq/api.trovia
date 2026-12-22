@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
+import { MailService } from '../mail/mail.service';
 import { Otp, User, Wallet, WorkerProfile, ClientProfile } from '../entities';
 
 @Module({
@@ -14,7 +15,7 @@ import { Otp, User, Wallet, WorkerProfile, ClientProfile } from '../entities';
     TypeOrmModule.forFeature([User, Otp, Wallet, WorkerProfile, ClientProfile]),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, MailService],
   exports: [AuthService],
 })
 export class AuthModule {}

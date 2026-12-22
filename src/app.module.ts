@@ -1,3 +1,5 @@
+import * as entityModule from './entities';
+import { SettingsModule } from './settings/settings.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -11,6 +13,7 @@ import { CategoriesModule } from './categories/categories.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ExternalJobsModule } from './external-jobs/external-jobs.module';
+import { PublicModule } from './public/public.module';
 import { JobsModule } from './jobs/jobs.module';
 import { LocationsModule } from './locations/locations.module';
 import { MatchingModule } from './matching/matching.module';
@@ -23,6 +26,11 @@ import { StorageModule } from './storage/storage.module';
 import { TrustModule } from './trust/trust.module';
 import { UsersModule } from './users/users.module';
 
+/** Entity classes exported from ./entities (enums are plain objects and are skipped). */
+const ENTITIES = Object.values(entityModule).filter(
+  (value) => typeof value === 'function',
+) as Function[];
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -32,12 +40,15 @@ import { UsersModule } from './users/users.module';
       useFactory: (config: any) => ({
         type: 'postgres',
         url: config.get('DATABASE_URL'),
+        // Register every entity so relations to entities no module registers still resolve.
+        entities: ENTITIES,
         autoLoadEntities: true,
         synchronize: config.get('NODE_ENV') !== 'production',
         logging: false,
       }),
       inject: [ConfigService],
     }),
+    SettingsModule,
     AuthModule,
     UsersModule,
     LocationsModule,
@@ -53,6 +64,7 @@ import { UsersModule } from './users/users.module';
     TrustModule,
     AdminModule,
     ExternalJobsModule,
+    PublicModule,
   ],
   controllers: [AppController],
   providers: [

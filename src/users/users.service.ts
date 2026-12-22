@@ -1,10 +1,21 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { AccountType } from '../entities';
 import {
+  Application,
   ClientProfile,
+  Job,
+  JobStatus,
+  Notification,
+  ApplicationStatus,
   PortfolioItem,
+  RecentlyViewed,
+  Review,
+  SavedWorker,
+  Community,
+  AccountType as AccountTypeEnum,
+  NotificationType,
   SavedJob,
   SavedSearch,
   Skill,
@@ -21,6 +32,8 @@ import {
   UpdateUserDto,
   UpdateWorkerProfileDto,
 } from './dto/users.dto';
+import { relationsOf } from '../common/utils/relations';
+import { SettingsService } from '../settings/settings.service';
 
 const USER_RELATIONS = [
   'workerProfile',
@@ -49,19 +62,22 @@ export class UsersService {
     @InjectRepository(SavedJob) private readonly savedJobsRepo: Repository<SavedJob>,
     @InjectRepository(SavedSearch) private readonly savedSearchesRepo: Repository<SavedSearch>,
     @InjectRepository(Wallet) private readonly wallets: Repository<Wallet>,
+    @InjectRepository(SavedWorker) private readonly savedWorkersRepo: Repository<SavedWorker>,
+    private readonly settings: SettingsService,
   ) {}
 
   async me(userId: string) {
-    const user = await this.users.findOne({ where: { id: userId }, relations: USER_RELATIONS as any });
+    const user = await this.users.findOne({ where: { id: userId }, relations: relationsOf(USER_RELATIONS) });
     if (!user) throw new NotFoundException('User not found');
     const { passwordHash, twoFactorSecret, ...safe } = user as any;
     return safe;
   }
 
+  /** Profile anyone can view: no contact details, wallet or settings. */
   async findPublicProfile(id: string) {
     const user = await this.users.findOne({
       where: { id },
-      relations: [
+      relations: relationsOf([
         'workerProfile',
         'workerProfile.skills',
         'workerProfile.skills.skill',
@@ -71,13 +87,38 @@ export class UsersService {
         'state',
         'lga',
         'community',
-        'reviewsReceived',
-        'reviewsReceived.reviewer',
-      ] as any,
+      ]),
     });
     if (!user) throw new NotFoundException('User not found');
-    const { passwordHash, twoFactorSecret, ...safe } = user as any;
-    return safe;
+    const reviews = await this.users.manager.find(Review, {
+      where: { revieweeId: id },
+      relations: relationsOf(['reviewer', 'job']),
+      order: { createdAt: 'DESC' },
+      take: 20,
+    });
+    const {
+      passwordHash,
+      twoFactorSecret,
+      email,
+      phone,
+      notificationPreferences,
+      socialProviderId,
+      latitude,
+      longitude,
+      ...safe
+    } = user as any;
+    return {
+      ...safe,
+      badges: (user.badges ?? []).filter((b) => b.status === 'VERIFIED').map(({ documentUrl, note, ...b }: any) => b),
+      reviews: reviews.map((r) => ({
+        id: r.id,
+        rating: r.rating,
+        comment: r.comment,
+        createdAt: r.createdAt,
+        job: r.job ? { id: r.job.id, title: r.job.title } : null,
+        reviewer: r.reviewer ? { id: r.reviewer.id, fullName: r.reviewer.fullName, avatarUrl: r.reviewer.avatarUrl } : null,
+      })),
+    };
   }
 
   async updateMe(userId: string, dto: UpdateUserDto) {
@@ -137,7 +178,7 @@ export class UsersService {
 
     return this.workerProfiles.findOne({
       where: { userId },
-      relations: ['skills', 'skills.skill', 'portfolio'] as any,
+      relations: relationsOf(['skills', 'skills.skill', 'portfolio']),
     });
   }
 
@@ -160,7 +201,7 @@ export class UsersService {
       where: { workerId: worker.id, skillId: dto.skillId },
     });
     if (existing) {
-      existing.level = dto.level;
+      if (dto.level !== undefined) existing.level = dto.level;
       return this.workerSkills.save(existing);
     }
     return this.workerSkills.save(
@@ -191,7 +232,7 @@ export class UsersService {
     return this.savedJobsRepo.find({
       where: { userId },
       order: { createdAt: 'DESC' },
-      relations: ['job', 'job.category', 'job.state', 'job.lga', 'job.community', 'job.client'] as any,
+      relations: relationsOf(['job', 'job.category', 'job.state', 'job.lga', 'job.community', 'job.client']),
     });
   }
 
@@ -211,8 +252,8 @@ export class UsersService {
       where: { userId },
       order: { viewedAt: 'DESC' },
       take: 20,
-      relations: ['job', 'job.category', 'job.state', 'job.lga', 'job.community'] as any,
-    }) as any;
+      relations: relationsOf(['job', 'job.category', 'job.state', 'job.lga', 'job.community']),
+    });
   }
 
   async savedSearches(userId: string) {
@@ -238,37 +279,102 @@ export class UsersService {
     return { message: 'Saved search deleted' };
   }
 
+  /** Counts for the worker and client overviews, so neither needs several calls. */
   async dashboardStats(userId: string) {
-    const [applications, activeJobs, completedJobs, wallet, unreadNotifications] =
-      await Promise.all([
-        this.users.manager.count(Application, { where: { workerId: userId } }),
-        this.users.manager.count(Job, { where: { clientId: userId, status: 'IN_PROGRESS' } }),
-        this.users.manager.count(Job, {
-          where: [
-            { clientId: userId, status: 'COMPLETED' },
-          ],
-        }),
-        this.wallets.findOne({ where: { userId } }),
-        this.users.manager.count(Notification, { where: { userId, readAt: null } }),
-      ]);
-
-    const workerProfile = await this.workerProfiles.findOne({
-      where: { userId },
-      select: ['averageRating', 'reviewCount', 'completedJobs'],
+    const m = this.users.manager;
+    const user = await this.users.findOne({
+      where: { id: userId },
+      relations: relationsOf(['workerProfile', 'workerProfile.skills', 'workerProfile.portfolio', 'clientProfile', 'badges']),
     });
+    if (!user) throw new NotFoundException('User not found');
+    const pendingStatuses = [ApplicationStatus.SUBMITTED, ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW];
+    const [
+      applications, pendingApplications, acceptedApplications, activeWork, wallet, unreadNotifications,
+      openJobs, inProgressJobs, completedJobs, draftJobs, toReview, totalApplicants,
+    ] = await Promise.all([
+      m.count(Application, { where: { workerId: userId } }),
+      m.count(Application, { where: { workerId: userId, status: In(pendingStatuses) } }),
+      m.count(Application, { where: { workerId: userId, status: ApplicationStatus.ACCEPTED } }),
+      m.count(Application, { where: { workerId: userId, status: ApplicationStatus.ACCEPTED, job: { status: JobStatus.IN_PROGRESS } } }),
+      this.wallets.findOne({ where: { userId } }),
+      m.count(Notification, { where: { userId, readAt: IsNull() } }),
+      m.count(Job, { where: { clientId: userId, status: In([JobStatus.OPEN, JobStatus.PENDING_REVIEW]) } }),
+      m.count(Job, { where: { clientId: userId, status: JobStatus.IN_PROGRESS } }),
+      m.count(Job, { where: { clientId: userId, status: JobStatus.COMPLETED } }),
+      m.count(Job, { where: { clientId: userId, status: JobStatus.DRAFT } }),
+      m.count(Application, { where: { job: { clientId: userId }, status: ApplicationStatus.SUBMITTED } }),
+      m.count(Application, { where: { job: { clientId: userId } } }),
+    ]);
+
+    const [
+      shortlistedApplications, interviewApplications, rejectedApplications, completedWork,
+      cancelledJobs, featuredJobs, shortlistedByClient, hiredByClient, interviewsByClient,
+    ] = await Promise.all([
+      m.count(Application, { where: { workerId: userId, status: ApplicationStatus.SHORTLISTED } }),
+      m.count(Application, { where: { workerId: userId, status: ApplicationStatus.INTERVIEW } }),
+      m.count(Application, { where: { workerId: userId, status: ApplicationStatus.REJECTED } }),
+      m.count(Application, { where: { workerId: userId, status: ApplicationStatus.ACCEPTED, job: { status: JobStatus.COMPLETED } } }),
+      m.count(Job, { where: { clientId: userId, status: JobStatus.CANCELLED } }),
+      m.count(Job, { where: { clientId: userId, isFeatured: true } }),
+      m.count(Application, { where: { job: { clientId: userId }, status: ApplicationStatus.SHORTLISTED } }),
+      m.count(Application, { where: { job: { clientId: userId }, status: ApplicationStatus.ACCEPTED } }),
+      m.count(Application, { where: { job: { clientId: userId }, status: ApplicationStatus.INTERVIEW } }),
+    ]);
+
+    const wp = user.workerProfile;
+    const verified = (user.badges || []).filter((b) => b.status === 'VERIFIED').map((b) => b.type);
+    // What is still missing from a worker profile, in the order it matters to clients.
+    const checklist = [
+      { key: 'photo', label: 'Add a profile photo', done: !!user.avatarUrl, href: '/dashboard/settings' },
+      { key: 'headline', label: 'Write a headline and bio', done: !!(wp?.headline && wp?.bio), href: '/dashboard/profile' },
+      { key: 'skills', label: 'Add your skills', done: (wp?.skills?.length ?? 0) > 0, href: '/dashboard/profile/skills' },
+      { key: 'location', label: 'Verify your location', done: !!user.locationVerified, href: '/dashboard/settings/location' },
+      { key: 'portfolio', label: 'Show past work', done: (wp?.portfolio?.length ?? 0) > 0, href: '/dashboard/profile/portfolio' },
+      { key: 'id', label: 'Verify your ID', done: verified.includes('ID' as any), href: '/dashboard/profile/verification' },
+    ];
+    const done = checklist.filter((c) => c.done).length;
 
     return {
+      // worker
       applications,
-      activeJobs,
+      pendingApplications,
+      acceptedApplications,
+      shortlistedApplications,
+      interviewApplications,
+      rejectedApplications,
+      activeWork,
+      completedWork,
+      completedByWorker: wp?.completedJobs ?? 0,
+      totalEarnings: wp?.totalEarnings ?? 0,
+      rating: wp?.averageRating ?? 0,
+      reviewCount: wp?.reviewCount ?? 0,
+      isAvailable: wp?.isAvailable ?? false,
+      profileCompletion: Math.round((done / checklist.length) * 100),
+      checklist,
+      // client
+      openJobs,
+      inProgressJobs,
+      activeJobs: inProgressJobs,
       completedJobs,
+      draftJobs,
+      cancelledJobs,
+      featuredJobs,
+      shortlistedByClient,
+      interviewsByClient,
+      hiredByClient,
+      applicationsToReview: toReview,
+      totalApplicants,
+      totalSpent: user.clientProfile?.totalSpent ?? 0,
+      clientRating: user.clientProfile?.averageRating ?? 0,
+      // shared
       balance: wallet?.balance ?? 0,
       availableBalance: wallet?.availableBalance ?? 0,
       unreadNotifications,
-      rating: workerProfile?.averageRating ?? 0,
-      reviewCount: workerProfile?.reviewCount ?? 0,
-      completedByWorker: workerProfile?.completedJobs ?? 0,
+      locationVerified: user.locationVerified,
+      verifiedBadges: verified,
     };
   }
+
 
   async updateLocation(
     userId: string,
@@ -288,12 +394,22 @@ export class UsersService {
     if (!user) throw new NotFoundException('User not found');
     user.stateId = dto.stateId;
     user.lgaId = dto.lgaId;
-    user.wardId = dto.wardId;
-    user.communityId = dto.communityId;
+    // A location without a ward or community clears the previous one.
+    user.wardId = dto.wardId ?? (null as unknown as string);
+    user.communityId = dto.communityId ?? (null as unknown as string);
     user.latitude = dto.latitude ?? user.latitude;
     user.longitude = dto.longitude ?? user.longitude;
-    user.locationVerified = Boolean(dto.communityId);
-    user.locationVerifiedAt = dto.communityId ? new Date() : user.locationVerifiedAt;
+    // Verified only when the device's GPS fix is within the admin-set radius of the chosen community.
+    const radiusKm = await this.settings.get('locations.verificationRadiusKm');
+    let verified = false;
+    if (dto.communityId && dto.latitude != null && dto.longitude != null) {
+      const community = await this.users.manager.findOne(Community, { where: { id: dto.communityId } });
+      if (community?.latitude != null && community?.longitude != null) {
+        verified = distanceKm(dto.latitude, dto.longitude, community.latitude, community.longitude) <= radiusKm;
+      }
+    }
+    user.locationVerified = verified;
+    user.locationVerifiedAt = verified ? new Date() : (null as unknown as Date);
     user.lastLocationCheckAt = new Date();
     await this.users.save(user);
     return {
@@ -306,4 +422,128 @@ export class UsersService {
       locationVerifiedAt: user.locationVerifiedAt,
     };
   }
+
+  /** Public directory of pros for clients: filter by text, skill, category and area; best rated first. */
+  async searchWorkers(query: {
+    search?: string;
+    skillId?: string;
+    categoryId?: string;
+    stateId?: string;
+    lgaId?: string;
+    available?: string;
+    verified?: string;
+    sort?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(query.limit) || 20));
+    // Paid placement ends with the plan.
+    await this.users.manager.query('UPDATE worker_profiles SET "featuredUntil" = NULL WHERE "featuredUntil" < NOW()');
+    const qb = this.users
+      .createQueryBuilder('user')
+      .innerJoinAndSelect('user.workerProfile', 'profile')
+      .leftJoinAndSelect('profile.skills', 'workerSkill')
+      .leftJoinAndSelect('workerSkill.skill', 'skill')
+      .leftJoinAndSelect('skill.category', 'category')
+      .leftJoinAndSelect('user.state', 'state')
+      .leftJoinAndSelect('user.lga', 'lga')
+      .leftJoinAndSelect('user.badges', 'badge')
+      .where('user.accountType IN (:...types)', { types: [AccountTypeEnum.WORKER, AccountTypeEnum.BOTH] })
+      .andWhere('user.status = :active', { active: 'ACTIVE' });
+    if (query.search) {
+      qb.andWhere(
+        '(user.fullName ILIKE :q OR profile.headline ILIKE :q OR profile.bio ILIKE :q OR EXISTS (SELECT 1 FROM worker_skills ws JOIN skills s ON s.id = ws."skillId" WHERE ws."workerId" = profile.id AND s.name ILIKE :q))',
+        { q: `%${query.search}%` },
+      );
+    }
+    if (query.skillId) {
+      qb.andWhere('EXISTS (SELECT 1 FROM worker_skills ws WHERE ws."workerId" = profile.id AND ws."skillId" = :skillId)', {
+        skillId: query.skillId,
+      });
+    }
+    if (query.categoryId) {
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM worker_skills ws JOIN skills s ON s.id = ws."skillId" WHERE ws."workerId" = profile.id AND s."categoryId" = :categoryId)',
+        { categoryId: query.categoryId },
+      );
+    }
+    if (query.stateId) qb.andWhere('user.stateId = :stateId', { stateId: query.stateId });
+    if (query.lgaId) qb.andWhere('user.lgaId = :lgaId', { lgaId: query.lgaId });
+    if (query.available === 'true') qb.andWhere('profile.isAvailable = true');
+    if (query.verified === 'true') {
+      qb.andWhere("EXISTS (SELECT 1 FROM verification_badges b WHERE b.\"userId\" = user.id AND b.status = 'VERIFIED')");
+    }
+    const order: Record<string, [string, 'ASC' | 'DESC']> = {
+      rating: ['profile.averageRating', 'DESC'],
+      jobs: ['profile.completedJobs', 'DESC'],
+      rate_low: ['profile.hourlyRate', 'ASC'],
+      newest: ['user.createdAt', 'DESC'],
+    };
+    const [col, dir] = order[query.sort ?? ''] ?? order.rating;
+    // Professional and Business workers appear first (featured placement), then the chosen sort.
+    qb.orderBy('profile.featuredUntil', 'DESC', 'NULLS LAST').addOrderBy(col, dir, 'NULLS LAST').addOrderBy('profile.reviewCount', 'DESC');
+    const [items, total] = await qb.skip((page - 1) * limit).take(limit).getManyAndCount();
+    return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 } };
+  }
+
+  savedWorkers(userId: string) {
+    return this.savedWorkersRepo.find({
+      where: { userId },
+      relations: relationsOf(['worker', 'worker.workerProfile', 'worker.state', 'worker.lga']),
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async saveWorker(userId: string, workerId: string, note?: string) {
+    if (userId === workerId) throw new BadRequestException('You cannot save yourself');
+    const worker = await this.users.findOne({ where: { id: workerId } });
+    if (!worker || ![AccountTypeEnum.WORKER, AccountTypeEnum.BOTH].includes(worker.accountType)) {
+      throw new NotFoundException('Pro not found');
+    }
+    const existing = await this.savedWorkersRepo.findOne({ where: { userId, workerId } });
+    if (existing) {
+      if (note !== undefined) existing.note = note;
+      return this.savedWorkersRepo.save(existing);
+    }
+    return this.savedWorkersRepo.save(this.savedWorkersRepo.create({ userId, workerId, note }));
+  }
+
+  async unsaveWorker(userId: string, workerId: string) {
+    await this.savedWorkersRepo.delete({ userId, workerId });
+    return { message: 'Removed from saved pros' };
+  }
+
+  async notificationPreferences(userId: string) {
+    const user = await this.users.findOne({ where: { id: userId }, select: { id: true, notificationPreferences: true } });
+    if (!user) throw new NotFoundException('User not found');
+    const prefs = user.notificationPreferences ?? {};
+    const defaults = await this.settings.get('notifications.defaults');
+    return Object.fromEntries(
+      Object.values(NotificationType).map((type) => [type, type === NotificationType.SYSTEM || (prefs[type] ?? defaults?.[type] ?? true) !== false]),
+    );
+  }
+
+  async updateNotificationPreferences(userId: string, prefs: Record<string, boolean>) {
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    const valid = new Set<string>(Object.values(NotificationType));
+    const next = { ...(user.notificationPreferences ?? {}) };
+    for (const [type, on] of Object.entries(prefs ?? {})) {
+      if (valid.has(type) && typeof on === 'boolean') next[type] = on;
+    }
+    // System notices (security, account) cannot be turned off.
+    next[NotificationType.SYSTEM] = true;
+    user.notificationPreferences = next;
+    await this.users.save(user);
+    return this.notificationPreferences(userId);
+  }
+}
+
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
 }

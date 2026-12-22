@@ -14,6 +14,7 @@ import {
   CreateWardDto,
   VerifyLocationDto,
 } from './dto/locations.dto';
+import { relationsOf } from '../common/utils/relations';
 
 function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 6371;
@@ -61,7 +62,7 @@ export class LocationsService {
   async verifyLocation(userId: string, dto: VerifyLocationDto) {
     const community = await this.communitiesRepo.findOne({
       where: { id: dto.communityId },
-      relations: ['ward', 'ward.lga'] as any,
+      relations: relationsOf(['ward', 'ward.lga']),
     });
     if (!community) throw new NotFoundException('Community not found');
 
@@ -90,7 +91,7 @@ export class LocationsService {
   }
 
   createState(dto: CreateStateDto) {
-    return this.statesRepo.save(this.states.create(dto));
+    return this.statesRepo.save(this.statesRepo.create(dto));
   }
 
   createLga(dto: CreateLgaDto) {
@@ -106,7 +107,7 @@ export class LocationsService {
   }
 
   async removeState(id: string) {
-    await this.states.delete(id);
+    await this.statesRepo.delete(id);
     return { message: 'State deleted' };
   }
 

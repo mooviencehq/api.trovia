@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -21,8 +22,13 @@ export class NotificationsController {
     @CurrentUser('id') userId: string,
     @Query('page') page = 1,
     @Query('limit') limit = 20,
+    @Query('unread') unread?: string,
   ) {
-    return this.notifications.list(userId, Number(page), Number(limit));
+    return this.notifications.list(userId, {
+      page: Math.max(1, Number(page) || 1),
+      limit: Math.min(100, Math.max(1, Number(limit) || 20)),
+      unreadOnly: unread === 'true',
+    });
   }
 
   @Get('unread-count')
@@ -41,5 +47,11 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Mark a notification as read' })
   read(@CurrentUser('id') userId: string, @Param('id') id: string) {
     return this.notifications.markRead(userId, id);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete a notification' })
+  remove(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.notifications.remove(userId, id);
   }
 }

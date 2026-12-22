@@ -5,6 +5,7 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 import { ApplicationStatus } from './enums';
@@ -44,6 +45,34 @@ export class Application {
 
   @UpdateDateColumn()
   updatedAt: Date;
+}
+
+/** A pro a client has bookmarked to hire later. */
+@Entity('saved_workers')
+@Unique(['userId', 'workerId'])
+export class SavedWorker {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  userId: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column()
+  workerId: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'workerId' })
+  worker: User;
+
+  @Column({ type: 'text', nullable: true })
+  note: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
 }
 
 @Entity('saved_jobs')

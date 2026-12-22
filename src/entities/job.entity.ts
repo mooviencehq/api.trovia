@@ -54,10 +54,11 @@ export class Job {
   @JoinColumn({ name: 'stateId' })
   state: State;
 
-  @Column()
+  /** Optional only for jobs imported from external boards, which often name just a city. */
+  @Column({ nullable: true })
   lgaId: string;
 
-  @ManyToOne(() => Lga, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Lga, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn({ name: 'lgaId' })
   lga: Lga;
 

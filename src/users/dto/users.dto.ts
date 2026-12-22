@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AccountType } from '../../entities';
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -165,4 +166,17 @@ export class ReviewSummaryQuery {
   @Min(1)
   @IsOptional()
   page?: number = 1;
+}
+
+export class WorkerSearchDto {
+  @ApiPropertyOptional() @IsString() @IsOptional() search?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() skillId?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() categoryId?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() stateId?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() lgaId?: string;
+  @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsString() @IsOptional() available?: string;
+  @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsString() @IsOptional() verified?: string;
+  @ApiPropertyOptional({ enum: ['rating', 'jobs', 'rate_low', 'newest'] }) @IsString() @IsOptional() sort?: string;
+  @ApiPropertyOptional() @Type(() => Number) @IsInt() @Min(1) @IsOptional() page?: number;
+  @ApiPropertyOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) @IsOptional() limit?: number;
 }

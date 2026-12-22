@@ -7,6 +7,7 @@ import {
   CreateSkillDto,
   UpdateCategoryDto,
 } from './dto/categories.dto';
+import { relationsOf } from '../common/utils/relations';
 
 @Injectable()
 export class CategoriesService {
@@ -23,14 +24,14 @@ export class CategoriesService {
     return this.categories.find({
       where,
       order: { name: 'ASC' },
-      relations: (tree ? ['children'] : []) as any,
+      relations: relationsOf((tree ? ['children'] : [])),
     });
   }
 
   async findOne(id: string) {
     const category = await this.categories.findOne({
       where: { id },
-      relations: ['children', 'skills'] as any,
+      relations: relationsOf(['children', 'skills']),
     });
     if (!category) throw new NotFoundException('Category not found');
     return category;
@@ -42,7 +43,7 @@ export class CategoriesService {
     return this.skillsRepo.find({
       where,
       order: { name: 'ASC' },
-      relations: ['category'] as any,
+      relations: relationsOf(['category']),
     });
   }
 
