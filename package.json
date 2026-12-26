@@ -6,12 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "prisma generate && nest build",
-    "prisma:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:migrate": "prisma migrate dev",
-    "db:seed": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} prisma/seed.ts",
-    "db:studio": "prisma studio",
+    "build": "nest build",
     "seed:locations": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/seed-locations.ts",
     "seed:categories": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/seed-categories.ts",
     "admin:create": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/create-admin.ts",
@@ -38,9 +33,8 @@
     "@nestjs/platform-socket.io": "^11.2.12",
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.8.0",
-    "@nestjs/typeorm": "^12.0.3",
+    "@nestjs/typeorm": "^11.0.3",
     "@nestjs/websockets": "^11.2.12",
-    "@prisma/client": "^6.19.3",
     "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
@@ -50,7 +44,6 @@
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.23.1",
-    "prisma": "^6.19.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.4",
@@ -86,9 +79,6 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "@prisma/client",
-      "@prisma/engines",
-      "prisma",
       "bcrypt",
       "@parcel/watcher"
     ]

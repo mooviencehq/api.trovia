@@ -5,7 +5,7 @@ location-based matching, dual worker/employer profiles, jobs, applications, mess
 
 ## Stack
 - NestJS 11
-- PostgreSQL (Prisma ORM)
+- PostgreSQL (TypeORM)
 - JWT authentication (access + refresh tokens) with OTP verification
 - Paystack payments
 - Cloudinary media storage
@@ -18,9 +18,9 @@ cd backend
 pnpm install
 cp .env.example .env
 # fill DATABASE_URL and service keys
-pnpm prisma:generate
-pnpm db:push
-pnpm db:seed
+pnpm seed:locations
+pnpm seed:categories
+pnpm admin:create --email admin@trovia.com --password 'Password123!'
 pnpm start:dev
 ```
 
