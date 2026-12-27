@@ -32,6 +32,10 @@ import { relationsOf } from '../common/utils/relations';
 
 const USER_RELATIONS = [
   'workerProfile',
+  'workerProfile.skills',
+  'workerProfile.skills.skill',
+  'workerProfile.skills.skill.category',
+  'workerProfile.portfolio',
   'clientProfile',
   'badges',
   'wallet',
