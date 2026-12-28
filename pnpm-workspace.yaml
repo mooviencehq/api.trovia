@@ -1,9 +1,0 @@
-packages:
-  - .
-minimumReleaseAgeExclude:
-  - axios@1.22.0
-  - typeorm@1.1.4
-allowBuilds:
-  '@parcel/watcher': true
-  '@scarf/scarf': true
-  bcrypt: true
