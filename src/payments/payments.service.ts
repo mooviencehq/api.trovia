@@ -75,6 +75,11 @@ export class PaymentsService {
     return user.email;
   }
 
+  /** Returns the bank account users transfer money to for manual wallet top-ups. */
+  receivingAccount() {
+    return this.settings.get('payments.receivingAccount');
+  }
+
   /** Starts a Paystack checkout and records it as a pending transaction. */
   private async startCardPayment(params: {
     userId: string;
@@ -84,6 +89,9 @@ export class PaymentsService {
     metadata: Record<string, unknown>;
     callbackUrl?: string;
   }) {
+    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) {
+      throw new BadRequestException('Card payments are not available right now. Top up your wallet by bank transfer instead.');
+    }
     const email = await this.emailFor(params.userId);
     const reference = ref(params.type);
     const init = await this.paystack.initialize({
@@ -253,10 +261,14 @@ export class PaymentsService {
   // ---------------------------------------------------------------- bank & withdrawals
 
   banks() {
+    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) return Promise.resolve([]);
     return this.paystack.listBanks();
   }
 
   async updateBankAccount(userId: string, dto: UpdateBankAccountDto) {
+    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) {
+      throw new BadRequestException('Bank accounts can only be saved when payouts are enabled.');
+    }
     const wallet = await this.ensureWallet(userId);
     const resolved = await this.paystack.resolveAccount(dto.accountNumber, dto.bankCode);
     const accountName = resolved.account_name || dto.accountName;
@@ -271,6 +283,9 @@ export class PaymentsService {
   }
 
   async withdraw(userId: string, amount: number) {
+    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) {
+      throw new BadRequestException('Bank payouts are not available right now. Contact support to arrange a payout.');
+    }
     const minimum = await this.settings.get('payments.minimumWithdrawal');
     if (amount < minimum) throw new BadRequestException(`The minimum withdrawal is ₦${minimum.toLocaleString()}`);
     const wallet = await this.ensureWallet(userId);
@@ -470,6 +485,7 @@ export class PaymentsService {
       promotionDays: await this.settings.get('fees.promotionDays'),
       minimumDeposit: await this.settings.get('payments.minimumDeposit'),
       minimumWithdrawal: await this.settings.get('payments.minimumWithdrawal'),
+      cardPaymentsEnabled: !!this.config.get<string>('PAYSTACK_SECRET_KEY'),
       current,
     };
   }

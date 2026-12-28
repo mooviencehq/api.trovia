@@ -19,6 +19,7 @@ import {
   AdminVerificationQueryDto,
   AnnouncementDto,
   CreateAdminDto,
+  CreditWalletDto,
   PromoteJobDto,
   ResolveDisputeDto,
   UpdateJobStatusDto,
@@ -56,6 +57,12 @@ export class AdminController {
   @Get('users/:id')
   user(@Param('id') id: string) {
     return this.admin.userDetail(id);
+  }
+
+  @Post('users/:id/wallet/credit')
+  @ApiOperation({ summary: 'Manually credit a member’s wallet (manual top-up)' })
+  creditWallet(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: CreditWalletDto) {
+    return this.admin.creditWallet(actor, id, dto.amount, dto.note);
   }
 
   @Patch('users/:id/status')

@@ -114,6 +114,12 @@ export class PaymentsController {
     return this.payments.withdraw(userId, dto.amount);
   }
 
+  @Get('receiving-account')
+  @ApiOperation({ summary: 'Bank account to transfer money to for a manual wallet top-up' })
+  receivingAccount() {
+    return this.payments.receivingAccount();
+  }
+
   @Get('plans')
   @ApiOperation({ summary: 'Plan prices and my current plan' })
   plans(@CurrentUser('id') userId: string) {

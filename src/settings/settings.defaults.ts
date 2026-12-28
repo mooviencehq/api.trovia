@@ -16,6 +16,8 @@ export const SETTING_DEFAULTS = {
   /** Smallest wallet top-up and withdrawal, in naira. */
   'payments.minimumDeposit': 100,
   'payments.minimumWithdrawal': 1000,
+  /** Bank account where users transfer money for manual wallet top-ups. */
+  'payments.receivingAccount': { bankName: '', accountNumber: '', accountName: '' } as { bankName: string; accountNumber: string; accountName: string },
   /** Maximum distance, in km, between a user's GPS fix and the community they pick. */
   'locations.verificationRadiusKm': 25,
   /** Default search radius for nearby jobs. */

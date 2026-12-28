@@ -123,3 +123,17 @@ export class CreateAdminDto {
   @ApiProperty() @IsString() @MinLength(2) fullName: string;
   @ApiProperty() @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,}$/, { message: 'Password needs at least 8 characters with a letter and a number' }) password: string;
 }
+
+export class CreditWalletDto {
+  @ApiProperty({ description: 'Amount in naira to credit' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  amount: number;
+
+  @ApiPropertyOptional({ description: 'Reference or note for the manual top-up' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(500)
+  note?: string;
+}

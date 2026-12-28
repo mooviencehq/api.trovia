@@ -261,6 +261,39 @@ export class AdminService {
     };
   }
 
+  /** Credits a member's wallet for a manual bank transfer top-up. */
+  async creditWallet(actorId: string, id: string, amount: number, note?: string) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+    if (!Number.isFinite(amount) || amount <= 0) throw new BadRequestException('Enter a valid amount');
+    let wallet = await this.wallets.findOne({ where: { userId: id } });
+    if (!wallet) wallet = await this.wallets.save(this.wallets.create({ userId: id }));
+    wallet.balance += amount;
+    wallet.availableBalance += amount;
+    await this.wallets.save(wallet);
+    const reference = `MANUAL-${Date.now()}-${Math.floor(Math.random() * 1e6).toString().padStart(6, '0')}`;
+    await this.transactions.save(
+      this.transactions.create({
+        reference,
+        userId: id,
+        type: TransactionType.DEPOSIT,
+        status: TransactionStatus.SUCCESS,
+        amount,
+        provider: 'manual',
+        metadata: { source: 'manual', note: note || undefined, creditedBy: actorId },
+      }),
+    );
+    await Promise.all([
+      this.audit(actorId, 'WALLET_CREDITED', 'User', id, { amount, note, reference }),
+      this.notifications.create(id, {
+        type: NotificationType.PAYMENT,
+        title: 'Wallet funded',
+        body: `₦${amount.toLocaleString()} was added to your wallet.`,
+      }),
+    ]);
+    return { message: 'Wallet credited', wallet: { balance: wallet.balance, availableBalance: wallet.availableBalance }, reference };
+  }
+
   async updateUserStatus(actorId: string, id: string, status: UserStatus, reason?: string) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');
