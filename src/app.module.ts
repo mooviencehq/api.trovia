@@ -44,7 +44,7 @@ const ENTITIES = Object.values(entityModule).filter(
         // Register every entity so relations to entities no module registers still resolve.
         entities: ENTITIES,
         autoLoadEntities: true,
-        synchronize: config.get('NODE_ENV') !== 'production',
+        synchronize: true,
         logging: false,
       }),
       inject: [ConfigService],
