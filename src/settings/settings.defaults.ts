@@ -7,6 +7,8 @@ export const SETTING_DEFAULTS = {
   'plans.prices': { PROFESSIONAL: 2000, BUSINESS: 5000 } as Record<string, number>,
   /** Job applications a worker on the free plan can send per calendar month. */
   'plans.freeApplicationLimit': 5,
+  /** Days a new worker spends on a free trial of the trial plan before dropping to the free plan. */
+  'plans.trialDays': 7,
   /** Share of a released escrow kept by the platform. Paid plans get the reduced rate. */
   'fees.commissionRate': 0.05,
   'fees.reducedCommissionRate': 0.03,

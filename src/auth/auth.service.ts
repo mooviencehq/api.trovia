@@ -18,6 +18,7 @@ import * as bcrypt from 'bcrypt';
 import { randomInt } from 'crypto';
 import { SettingsService } from '../settings/settings.service';
 import { MailService } from '../mail/mail.service';
+import { PaymentsService } from '../payments/payments.service';
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
@@ -93,6 +94,7 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly mail: MailService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly payments?: PaymentsService,
   ) {}
 
   private async setting<K extends 'auth.requireEmailVerification' | 'auth.allowSelfRegistration'>(key: K, fallback: boolean) {
@@ -169,6 +171,11 @@ export class AuthService {
     } as any) as unknown as User;
 
     await this.users.save(user);
+
+    // New workers get a short free trial of a paid plan; after it ends they fall back to the free plan.
+    if (wantsWorker && this.payments) {
+      this.payments.startTrial(user.id).catch(() => undefined);
+    }
 
     // With verification switched off by an admin, the new account is signed straight in.
     if (!(await this.setting('auth.requireEmailVerification', true))) {

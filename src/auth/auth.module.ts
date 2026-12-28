@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { MailService } from '../mail/mail.service';
+import { PaymentsModule } from '../payments/payments.module';
 import { Otp, User, Wallet, WorkerProfile, ClientProfile } from '../entities';
 
 @Module({
@@ -13,6 +14,7 @@ import { Otp, User, Wallet, WorkerProfile, ClientProfile } from '../entities';
     PassportModule,
     JwtModule.register({}),
     TypeOrmModule.forFeature([User, Otp, Wallet, WorkerProfile, ClientProfile]),
+    PaymentsModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, MailService],

@@ -571,6 +571,28 @@ export class PaymentsService {
     return subscription;
   }
 
+  /** Gives a new worker a free trial of a paid plan; after it ends they fall back to the free plan. */
+  async startTrial(userId: string) {
+    const trialDays = await this.settings.get('plans.trialDays');
+    if (!trialDays || trialDays <= 0) return null;
+    const existing = await this.currentSubscription(userId);
+    if (existing) return existing;
+    const plan = SubscriptionPlan.PROFESSIONAL;
+    const subscription = await this.subscriptionsRepo.save(
+      this.subscriptionsRepo.create({
+        userId,
+        plan,
+        status: SubscriptionStatus.ACTIVE,
+        amount: 0,
+        startsAt: new Date(),
+        endsAt: new Date(Date.now() + trialDays * DAY),
+      }),
+    );
+    await this.users.manager.update(WorkerProfile, { userId }, { featuredUntil: subscription.endsAt });
+    await this.notify(userId, 'Trial started', `Your ${plan.toLowerCase()} trial is active until ${subscription.endsAt.toDateString()}.`);
+    return subscription;
+  }
+
   // ---------------------------------------------------------------- promotions
 
   async featureJob(userId: string, jobId: string, visibility: JobVisibility, durationDays?: number, source: PaySource = 'card', callbackUrl?: string) {
