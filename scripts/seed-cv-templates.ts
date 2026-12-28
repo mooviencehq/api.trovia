@@ -36,6 +36,7 @@ async function main() {
     type: 'postgres',
     url: process.env.DATABASE_URL,
     entities: Object.values(entityModule).filter((v) => typeof v === 'function') as Function[],
+    synchronize: true,
   });
   await db.initialize();
   const repo = db.getRepository(CvTemplate);
