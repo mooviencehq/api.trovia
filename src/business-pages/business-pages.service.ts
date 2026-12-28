@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { BusinessPage, User } from '../entities';
+import { BusinessPage } from '../entities';
 import { CreateBusinessPageDto, UpdateBusinessPageDto } from './dto/business-page.dto';
 
 function slugify(value: string) {
@@ -12,7 +12,6 @@ function slugify(value: string) {
 export class BusinessPagesService {
   constructor(
     @InjectRepository(BusinessPage) private readonly pages: Repository<BusinessPage>,
-    @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
 
   async listMine(userId: string) {
