@@ -12,7 +12,7 @@
     "seed:cv-templates": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/seed-cv-templates.ts",
     "admin:create": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/create-admin.ts",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start",
+    "start": "pnpm seed:locations && pnpm seed:categories && pnpm seed:cv-templates && nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",

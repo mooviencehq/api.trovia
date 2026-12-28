@@ -52,6 +52,11 @@ async function main() {
   const lgas = db.getRepository(Lga);
   const wards = db.getRepository(Ward);
   const communities = db.getRepository(Community);
+  if ((await states.count()) >= 36) {
+    console.log('Locations already seeded; skipping.');
+    await db.destroy();
+    return;
+  }
   const added = { states: 0, lgas: 0, wards: 0, communities: 0 };
 
   try {
