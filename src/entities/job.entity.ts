@@ -28,6 +28,14 @@ export class Job {
   @JoinColumn({ name: 'clientId' })
   client: User;
 
+  /** When a client requests one specific pro, that pro is recorded here. */
+  @Column({ nullable: true })
+  requestedWorkerId: string;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'requestedWorkerId' })
+  requestedWorker: User;
+
   @Column()
   title: string;
 

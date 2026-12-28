@@ -129,6 +129,11 @@ export class CreateJobDto {
   @IsBoolean()
   @IsOptional()
   publish?: boolean;
+
+  @ApiPropertyOptional({ description: 'Pro this job is a direct request to' })
+  @IsString()
+  @IsOptional()
+  requestedWorkerId?: string;
 }
 
 export class UpdateJobDto extends PartialType(CreateJobDto) {}

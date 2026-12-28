@@ -422,7 +422,7 @@ export class AdminService {
 
   // ---------------------------------------------------------------- jobs & applications
 
-  async listJobs(q: Page & { status?: JobStatus; search?: string; promoted?: string; reported?: string; external?: string }) {
+  async listJobs(q: Page & { status?: JobStatus; search?: string; promoted?: string; reported?: string; external?: string; requested?: string }) {
     const { page, limit, skip } = paging(q);
     const qb = this.jobs
       .createQueryBuilder('job')
@@ -434,6 +434,7 @@ export class AdminService {
     if (q.search) qb.andWhere('(job.title ILIKE :q OR job.reference ILIKE :q OR client.fullName ILIKE :q)', { q: `%${q.search}%` });
     if (q.promoted === 'true') qb.andWhere('job.visibility != :std', { std: JobVisibility.STANDARD });
     if (q.external === 'true') qb.andWhere('job.externalSource IS NOT NULL');
+    if (q.requested === 'true') qb.andWhere('job.requestedWorkerId IS NOT NULL');
     if (q.reported === 'true') {
       qb.andWhere(
         "(job.status = :reportedStatus OR EXISTS (SELECT 1 FROM reports r WHERE r.\"targetType\" = 'JOB' AND r.\"targetId\" = CAST(job.id AS varchar) AND r.status = 'OPEN'))",

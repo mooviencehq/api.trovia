@@ -95,6 +95,7 @@ export class JobsService {
       duration: dto.duration,
       status: dto.publish ? liveStatus : JobStatus.DRAFT,
       publishedAt: dto.publish && liveStatus === JobStatus.OPEN ? new Date() : undefined,
+      requestedWorkerId: dto.requestedWorkerId,
       // Promotions are paid for through /payments/jobs/:id/feature, never set here.
       visibility: JobVisibility.STANDARD,
       skills: dto.skillIds?.map((skillId) => ({ skillId })) as any,
@@ -102,7 +103,18 @@ export class JobsService {
     });
 
     const saved = await this.jobs.save(job);
-    if (saved.status === JobStatus.OPEN) this.notifyMatches(saved.id);
+    if (saved.status === JobStatus.OPEN) {
+      if (saved.requestedWorkerId) {
+        await this.notifications.create(saved.requestedWorkerId, {
+          type: NotificationType.SYSTEM,
+          title: 'New direct job request',
+          body: `A client asked specifically for you: “${saved.title}”. Review the job and decide whether to accept.`,
+          data: { jobId: saved.id },
+        });
+      } else {
+        this.notifyMatches(saved.id);
+      }
+    }
 
     await this.users.manager.increment(
       ClientProfile,
