@@ -2,6 +2,7 @@ import { Injectable, Optional, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { SettingsService } from '../settings/settings.service';
+import { MailService } from '../mail/mail.service';
 import { AccountType, Notification, NotificationType, User, UserStatus } from '../entities';
 import { CreateNotificationDto } from './dto/notifications.dto';
 
@@ -10,15 +11,17 @@ export class NotificationsService {
   constructor(
     @InjectRepository(Notification) private readonly notifications: Repository<Notification>,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly mail?: MailService,
   ) {}
 
   /** Creates an in-app notification unless the user has switched that type off. */
   async create(userId: string, dto: CreateNotificationDto) {
     const type = dto.type ?? NotificationType.SYSTEM;
+    let user: { id: string; email?: string | null; notificationPreferences?: any } | null = null;
     if (type !== NotificationType.SYSTEM) {
-      const user = await this.notifications.manager.findOne(User, {
+      user = await this.notifications.manager.findOne(User, {
         where: { id: userId },
-        select: { id: true, notificationPreferences: true },
+        select: { id: true, email: true, notificationPreferences: true },
       });
       const own = user?.notificationPreferences?.[type];
       // A person's own choice wins; otherwise the platform default an admin set applies.
@@ -27,8 +30,13 @@ export class NotificationsService {
         const defaults = await this.settings.get('notifications.defaults');
         if (defaults?.[type] === false) return null;
       }
+    } else {
+      user = await this.notifications.manager.findOne(User, {
+        where: { id: userId },
+        select: { id: true, email: true },
+      });
     }
-    return this.notifications.save(
+    const saved = await this.notifications.save(
       this.notifications.create({
         userId,
         type: dto.type ?? NotificationType.SYSTEM,
@@ -37,6 +45,14 @@ export class NotificationsService {
         data: dto.data,
       }),
     );
+    // Mirror the in-app notification to email when the user has an address.
+    if (user?.email && this.mail) {
+      const subject = dto.title;
+      const body = dto.body || '';
+      const html = `<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6">${body.replace(/\n/g, '<br/>')}</p>`;
+      void this.mail.sendEmail(user.email, subject, html, body).catch(() => undefined);
+    }
+    return saved;
   }
 
   async list(

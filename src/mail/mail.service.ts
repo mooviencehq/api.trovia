@@ -38,16 +38,21 @@ export class MailService {
       return;
     }
 
-    const provider = (this.config.get<string>('MAIL_PROVIDER') || 'log').toLowerCase();
-    const from = this.config.get<string>('MAIL_FROM', 'Trovia <no-reply@trovia.app>');
     const html = this.template(intro, code, ttl);
     const text = `${intro}\n\nYour code: ${code}\nIt expires in ${ttl} minutes. If you didn't request this, ignore this email.`;
+    await this.sendEmail(destination, subject, html, text);
+  }
 
+  /** Sends a generic email through the configured provider (resend, brevo, or log). */
+  async sendEmail(destination: string, subject: string, html: string, text?: string) {
+    if (!destination?.includes('@')) return;
+    const provider = (this.config.get<string>('MAIL_PROVIDER') || 'log').toLowerCase();
+    const from = this.config.get<string>('MAIL_FROM', 'Trovia <no-reply@trovia.app>');
     try {
       if (provider === 'resend') {
         await axios.post(
           'https://api.resend.com/emails',
-          { from, to: [destination], subject, html, text },
+          { from, to: [destination], subject, html, text: text || subject },
           { headers: { Authorization: `Bearer ${this.config.get('RESEND_API_KEY')}` }, timeout: 10000 },
         );
         return;
@@ -61,19 +66,18 @@ export class MailService {
             to: [{ email: destination }],
             subject,
             htmlContent: html,
-            textContent: text,
+            textContent: text || subject,
           },
           { headers: { 'api-key': this.config.get('BREVO_API_KEY') }, timeout: 10000 },
         );
         return;
       }
-      this.logger.log(`[EMAIL:${purpose}] ${destination} -> ${code}`);
+      this.logger.log(`[EMAIL] ${destination} -> ${subject}`);
     } catch (err) {
-      // Never leak provider errors to the caller; the user can request a new code.
       const detail = (err as any)?.response?.data;
       const reason = detail?.message ?? detail?.error ?? (detail ? JSON.stringify(detail) : '');
       this.logger.error(
-        `Failed to send ${purpose} email to ${destination}: ${(err as Error).message}${reason ? ` (${reason})` : ''}`,
+        `Failed to send email to ${destination}: ${(err as Error).message}${reason ? ` (${reason})` : ''}`,
       );
     }
   }
