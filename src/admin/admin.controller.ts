@@ -132,6 +132,12 @@ export class AdminController {
     return this.admin.listTransactions(q);
   }
 
+  @Post('transactions/:id/approve-deposit')
+  @ApiOperation({ summary: 'Approve a pending manual deposit and credit the member’s wallet' })
+  approveDeposit(@CurrentUser('id') actor: string, @Param('id') id: string) {
+    return this.admin.approveManualDeposit(actor, id);
+  }
+
   @Get('finance')
   @ApiOperation({ summary: 'Revenue, money flows and 12-month series' })
   finance() {

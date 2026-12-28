@@ -294,6 +294,32 @@ export class AdminService {
     return { message: 'Wallet credited', wallet: { balance: wallet.balance, availableBalance: wallet.availableBalance }, reference };
   }
 
+  /** Approves a pending manual deposit: credits the member's wallet and marks the transaction successful. */
+  async approveManualDeposit(actorId: string, transactionId: string) {
+    const transaction = await this.transactions.findOne({ where: { id: transactionId } });
+    if (!transaction || transaction.type !== TransactionType.DEPOSIT || transaction.status !== TransactionStatus.PENDING || transaction.provider !== 'manual') {
+      throw new BadRequestException('This is not a pending manual deposit');
+    }
+    let wallet = await this.wallets.findOne({ where: { userId: transaction.userId } });
+    if (!wallet) wallet = await this.wallets.save(this.wallets.create({ userId: transaction.userId }));
+    const amount = Number(transaction.amount);
+    wallet.balance += amount;
+    wallet.availableBalance += amount;
+    await this.wallets.save(wallet);
+    transaction.status = TransactionStatus.SUCCESS;
+    transaction.metadata = { ...(transaction.metadata || {}), creditedBy: actorId, approvedAt: new Date().toISOString() };
+    await this.transactions.save(transaction);
+    await Promise.all([
+      this.audit(actorId, 'DEPOSIT_APPROVED', 'Transaction', transaction.id, { amount, userId: transaction.userId }),
+      this.notifications.create(transaction.userId, {
+        type: NotificationType.PAYMENT,
+        title: 'Wallet funded',
+        body: `₦${amount.toLocaleString()} was added to your wallet.`,
+      }),
+    ]);
+    return { message: 'Deposit approved', transaction };
+  }
+
   async updateUserStatus(actorId: string, id: string, status: UserStatus, reason?: string) {
     const user = await this.users.findOne({ where: { id } });
     if (!user) throw new NotFoundException('User not found');

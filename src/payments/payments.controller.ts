@@ -120,6 +120,12 @@ export class PaymentsController {
     return this.payments.receivingAccount();
   }
 
+  @Post('deposit/manual')
+  @ApiOperation({ summary: 'Claim a manual bank-transfer top-up (creates a pending deposit)' })
+  claimManualDeposit(@CurrentUser('id') userId: string, @Body() dto: InitializePaymentDto) {
+    return this.payments.claimManualDeposit(userId, dto.amount);
+  }
+
   @Get('plans')
   @ApiOperation({ summary: 'Plan prices and my current plan' })
   plans(@CurrentUser('id') userId: string) {

@@ -163,6 +163,26 @@ export class PaymentsService {
     return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 } };
   }
 
+  /** Records a user's claim that they transferred money for a manual top-up. Admin verifies and credits the wallet. */
+  async claimManualDeposit(userId: string, amount: number) {
+    const minimum = await this.settings.get('payments.minimumDeposit');
+    if (amount < minimum) throw new BadRequestException(`The minimum top-up is ₦${minimum.toLocaleString()}`);
+    const reference = ref('DEPOSIT');
+    const transaction = await this.transactionsRepo.save(
+      this.transactionsRepo.create({
+        reference,
+        userId,
+        type: TransactionType.DEPOSIT,
+        status: TransactionStatus.PENDING,
+        amount,
+        provider: 'manual',
+        metadata: { source: 'manual', claimedByUser: true },
+      }),
+    );
+    await this.notify(userId, 'Top-up received', `We received your top-up claim of ₦${amount.toLocaleString()}. Your wallet is credited once we confirm the transfer.`);
+    return transaction;
+  }
+
   async fundWallet(userId: string, amount: number, callbackUrl?: string) {
     const minimum = await this.settings.get('payments.minimumDeposit');
     if (amount < minimum) throw new BadRequestException(`The minimum top-up is ₦${minimum.toLocaleString()}`);
