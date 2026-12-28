@@ -9,6 +9,7 @@
     "build": "nest build",
     "seed:locations": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/seed-locations.ts",
     "seed:categories": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/seed-categories.ts",
+    "seed:cv-templates": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/seed-cv-templates.ts",
     "admin:create": "ts-node --compiler-options {\"module\":\"commonjs\",\"moduleResolution\":\"node\"} scripts/create-admin.ts",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

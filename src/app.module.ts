@@ -10,6 +10,7 @@ import { AppService } from './app.service';
 import { ApplicationsModule } from './applications/applications.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
+import { CvModule } from './cv/cv.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ExternalJobsModule } from './external-jobs/external-jobs.module';
@@ -53,6 +54,7 @@ const ENTITIES = Object.values(entityModule).filter(
     UsersModule,
     LocationsModule,
     CategoriesModule,
+    CvModule,
     JobsModule,
     ApplicationsModule,
     MatchingModule,

@@ -14,6 +14,7 @@ import {
   AdminReportsQueryDto,
   AdminSubscriptionsQueryDto,
   AdminTransactionsQueryDto,
+  AdminUpdateUserDto,
   AdminUsersQueryDto,
   AdminVerificationQueryDto,
   AnnouncementDto,
@@ -65,6 +66,16 @@ export class AdminController {
   @Patch('users/:id/trust-score')
   trustScore(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: UpdateTrustScoreDto) {
     return this.admin.updateTrustScore(actor, id, dto.trustScore);
+  }
+
+  @Patch('users/:id')
+  updateUser(@CurrentUser('id') actor: string, @Param('id') id: string, @Body() dto: AdminUpdateUserDto) {
+    return this.admin.updateUser(actor, id, dto);
+  }
+
+  @Delete('users/:id')
+  deleteUser(@CurrentUser('id') actor: string, @Param('id') id: string) {
+    return this.admin.deleteUser(actor, id);
   }
 
   @Get('admins')
@@ -157,10 +168,20 @@ export class AdminController {
     return this.admin.listSavedSearches(q);
   }
 
+  @Delete('saved-searches/:id')
+  deleteSavedSearch(@CurrentUser('id') actor: string, @Param('id') id: string) {
+    return this.admin.deleteSavedSearch(actor, id);
+  }
+
   @Get('threads')
   @ApiOperation({ summary: 'Conversation metadata (no message content)' })
   threads(@Query() q: PaginationDto) {
     return this.admin.listThreads(q);
+  }
+
+  @Delete('threads/:id')
+  deleteThread(@CurrentUser('id') actor: string, @Param('id') id: string) {
+    return this.admin.deleteThread(actor, id);
   }
 
   @Get('audit-logs')

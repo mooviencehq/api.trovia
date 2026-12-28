@@ -7,6 +7,7 @@ export * from './message.entity';
 export * from './review.entity';
 export * from './payment.entity';
 export * from './misc.entity';
+export * from './cv.entity';
 export {
   User,
   WorkerProfile,

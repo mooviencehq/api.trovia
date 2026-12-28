@@ -290,6 +290,39 @@ export class AdminService {
     return user;
   }
 
+  async updateUser(actorId: string, id: string, dto: { fullName?: string; email?: string; phone?: string; accountType?: AccountType; status?: UserStatus; trustScore?: number }) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.id === actorId && dto.accountType && dto.accountType !== AccountType.ADMIN) {
+      throw new BadRequestException('You cannot remove your own admin role');
+    }
+    if (dto.fullName !== undefined) user.fullName = dto.fullName;
+    if (dto.email !== undefined) user.email = dto.email.trim().toLowerCase();
+    if (dto.phone !== undefined) user.phone = dto.phone;
+    if (dto.accountType !== undefined) user.accountType = dto.accountType;
+    if (dto.status !== undefined) user.status = dto.status;
+    if (dto.trustScore !== undefined) {
+      if (dto.trustScore < 0 || dto.trustScore > 100) throw new BadRequestException('Trust score must be between 0 and 100');
+      user.trustScore = dto.trustScore;
+    }
+    await this.users.save(user);
+    await this.audit(actorId, 'USER_UPDATED', 'User', id, dto);
+    return user;
+  }
+
+  async deleteUser(actorId: string, id: string) {
+    const user = await this.users.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.id === actorId) throw new BadRequestException('You cannot delete your own account');
+    if (user.accountType === AccountType.ADMIN) {
+      const admins = await this.users.count({ where: { accountType: AccountType.ADMIN } });
+      if (admins <= 1) throw new BadRequestException('Cannot delete the last admin');
+    }
+    await this.users.delete(id);
+    await this.audit(actorId, 'USER_DELETED', 'User', id, { email: user.email, fullName: user.fullName });
+    return { message: 'User deleted' };
+  }
+
   admins() {
     return this.users.find({ where: { accountType: AccountType.ADMIN }, order: { createdAt: 'ASC' } });
   }
@@ -570,6 +603,23 @@ export class AdminService {
     if (q.search) qb.andWhere('(s.name ILIKE :q OR s.query ILIKE :q OR user.fullName ILIKE :q)', { q: `%${q.search}%` });
     const [items, total] = await qb.orderBy('s.createdAt', 'DESC').skip(skip).take(limit).getManyAndCount();
     return result(items, total, page, limit);
+  }
+
+  async deleteSavedSearch(actorId: string, id: string) {
+    const found = await this.savedSearches.findOne({ where: { id } });
+    if (!found) throw new NotFoundException('Saved search not found');
+    await this.savedSearches.delete(id);
+    await this.audit(actorId, 'SAVED_SEARCH_DELETED', 'SavedSearch', id);
+    return { message: 'Saved search deleted' };
+  }
+
+  async deleteThread(actorId: string, id: string) {
+    const thread = await this.threads.findOne({ where: { id } });
+    if (!thread) throw new NotFoundException('Thread not found');
+    await this.messages.delete({ threadId: id });
+    await this.threads.delete(id);
+    await this.audit(actorId, 'THREAD_DELETED', 'MessageThread', id);
+    return { message: 'Conversation deleted' };
   }
 
   /** Conversation metadata only (who, which job, how many messages); never message content. */

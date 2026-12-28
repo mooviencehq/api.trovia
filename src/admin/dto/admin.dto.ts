@@ -78,6 +78,15 @@ export class UpdateTrustScoreDto {
   @ApiProperty() @Type(() => Number) @IsInt() @Min(0) @Max(100) trustScore: number;
 }
 
+export class AdminUpdateUserDto {
+  @ApiPropertyOptional() @IsString() @IsOptional() @MaxLength(120) fullName?: string;
+  @ApiPropertyOptional() @IsEmail() @IsOptional() email?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() @MaxLength(40) phone?: string;
+  @ApiPropertyOptional({ enum: AccountType }) @IsEnum(AccountType) @IsOptional() accountType?: AccountType;
+  @ApiPropertyOptional({ enum: UserStatus }) @IsEnum(UserStatus) @IsOptional() status?: UserStatus;
+  @ApiPropertyOptional() @Type(() => Number) @IsInt() @Min(0) @Max(100) @IsOptional() trustScore?: number;
+}
+
 export class UpdateJobStatusDto {
   @ApiProperty({ enum: JobStatus }) @IsEnum(JobStatus) status: JobStatus;
   @ApiPropertyOptional() @IsString() @IsOptional() @MaxLength(500) reason?: string;
