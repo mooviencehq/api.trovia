@@ -15,6 +15,7 @@ import { Public } from '../common/decorators/public.decorator';
 import {
   AddSkillDto,
   CreateSavedSearchDto,
+  UpdateApprenticeProfileDto,
   PortfolioItemDto,
   UpdateClientProfileDto,
   UpdateUserDto,
@@ -80,6 +81,15 @@ export class UsersController {
     @Body() dto: UpdateClientProfileDto,
   ) {
     return this.users.updateClientProfile(userId, dto);
+  }
+
+  @Patch('me/apprentice-profile')
+  @ApiOperation({ summary: 'Update apprentice profile' })
+  updateApprentice(
+    @CurrentUser('id') userId: string,
+    @Body() dto: UpdateApprenticeProfileDto,
+  ) {
+    return this.users.updateApprenticeProfile(userId, dto);
   }
 
   @Post('me/skills')

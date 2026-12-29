@@ -93,7 +93,7 @@ describe('AuthService', () => {
     expect(res.maskedDestination).toBe('ad***@example.com');
     expect(sent).toHaveLength(1);
     expect(sent[0].purpose).toBe('ACCOUNT_VERIFICATION');
-    expect(res.devOtp).toBe(sent[0].code);
+    expect(res.devOtp).toBeUndefined();
   });
 
   it('rejects duplicate accounts', async () => {

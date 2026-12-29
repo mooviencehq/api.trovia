@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Application, ApplicationStatus, ClientProfile, Job, JobStatus, NotificationType, Review, User, WorkerProfile } from '../entities';
+import { Application, ApplicationStatus, Apprenticeship, ApprenticeshipStatus, ClientProfile, Job, JobStatus, NotificationType, Review, User, WorkerProfile } from '../entities';
 import { CreateReviewDto } from './dto/reviews.dto';
 import { relationsOf } from '../common/utils/relations';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -15,6 +15,7 @@ export class ReviewsService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Application) private readonly applications: Repository<Application>,
+    @InjectRepository(Apprenticeship) private readonly apprenticeships: Repository<Apprenticeship>,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -39,6 +40,26 @@ export class ReviewsService {
    * client. Nobody else can review, and each pair gets one review per job.
    */
   async create(reviewerId: string, dto: CreateReviewDto) {
+    if (dto.apprenticeshipId) {
+      const ap = await this.apprenticeships.findOne({ where: { id: dto.apprenticeshipId } });
+      if (!ap) throw new NotFoundException('Apprenticeship not found');
+      if (ap.status !== ApprenticeshipStatus.COMPLETED) throw new BadRequestException('Reviews can only be left after completion');
+      if (reviewerId !== ap.artisanId && reviewerId !== ap.apprenticeId) throw new ForbiddenException('Not your apprenticeship');
+      const revieweeId = reviewerId === ap.artisanId ? ap.apprenticeId : ap.artisanId;
+      const existing = await this.reviews.findOne({ where: { apprenticeshipId: ap.id, reviewerId, revieweeId } });
+      if (existing) throw new BadRequestException('You already reviewed this apprenticeship');
+      const review = await this.reviews.save(
+        this.reviews.create({ apprenticeshipId: ap.id, reviewerId, revieweeId, rating: dto.rating, comment: dto.comment, photos: dto.photos }),
+      );
+      const reviewer = await this.users.findOne({ where: { id: reviewerId } });
+      await this.notifications.create(revieweeId, {
+        type: NotificationType.REVIEW,
+        title: `New ${dto.rating}-star review`,
+        body: `${reviewer?.fullName ?? 'Someone'} reviewed you for your apprenticeship.`,
+        data: { apprenticeshipId: ap.id, reviewId: review.id },
+      });
+      return this.reviews.findOne({ where: { id: review.id }, relations: relationsOf(REVIEW_RELATIONS) });
+    }
     if (!dto.jobId) throw new BadRequestException('Choose the job you are reviewing');
     const job = await this.jobs.findOne({ where: { id: dto.jobId } });
     if (!job) throw new NotFoundException('Job not found');

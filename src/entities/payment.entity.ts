@@ -34,6 +34,9 @@ export class Transaction {
   @JoinColumn({ name: 'jobId' })
   job: Job;
 
+  @Column({ nullable: true })
+  apprenticeshipId: string;
+
   @Column({ type: 'enum', enum: TransactionType })
   type: TransactionType;
 

@@ -23,6 +23,9 @@ export class Review {
   @JoinColumn({ name: 'jobId' })
   job: Job;
 
+  @Column({ nullable: true })
+  apprenticeshipId: string;
+
   @Column()
   reviewerId: string;
 
@@ -64,6 +67,9 @@ export class Dispute {
   @ManyToOne(() => Job, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'jobId' })
   job: Job;
+
+  @Column({ nullable: true })
+  apprenticeshipId: string;
 
   @Column()
   openedById: string;

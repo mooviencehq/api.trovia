@@ -16,6 +16,7 @@ export const SELF_SERVICE_ACCOUNT_TYPES = [
   AccountType.WORKER,
   AccountType.CLIENT,
   AccountType.BOTH,
+  AccountType.APPRENTICE,
 ];
 
 /** At least 8 characters with one letter and one number. */
@@ -45,7 +46,7 @@ export class RegisterDto {
 
   @ApiProperty({ enum: SELF_SERVICE_ACCOUNT_TYPES, example: AccountType.WORKER })
   @IsIn(SELF_SERVICE_ACCOUNT_TYPES, {
-    message: 'Account type must be WORKER, CLIENT or BOTH',
+    message: 'Account type must be WORKER, CLIENT, BOTH or APPRENTICE',
   })
   accountType: AccountType;
 

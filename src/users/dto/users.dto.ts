@@ -81,6 +81,28 @@ export class UpdateWorkerProfileDto {
   skillIds?: string[];
 }
 
+export class UpdateApprenticeProfileDto {
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  goals?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  educationLevel?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  preferredTrade?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  availability?: string;
+}
+
 export class UpdateClientProfileDto {
   @ApiPropertyOptional()
   @IsString()
@@ -175,6 +197,7 @@ export class WorkerSearchDto {
   @ApiPropertyOptional() @IsString() @IsOptional() stateId?: string;
   @ApiPropertyOptional() @IsString() @IsOptional() lgaId?: string;
   @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsString() @IsOptional() available?: string;
+  @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsString() @IsOptional() acceptingApprentices?: string;
   @ApiPropertyOptional({ enum: ['true', 'false'] }) @IsString() @IsOptional() verified?: string;
   @ApiPropertyOptional({ enum: ['rating', 'jobs', 'rate_low', 'newest'] }) @IsString() @IsOptional() sort?: string;
   @ApiPropertyOptional() @Type(() => Number) @IsInt() @Min(1) @IsOptional() page?: number;

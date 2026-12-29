@@ -3,6 +3,7 @@ export enum AccountType {
   CLIENT = 'CLIENT',
   BOTH = 'BOTH',
   ADMIN = 'ADMIN',
+  APPRENTICE = 'APPRENTICE',
 }
 
 export enum UserStatus {
@@ -87,6 +88,7 @@ export enum TransactionType {
   COMMISSION = 'COMMISSION',
   WITHDRAWAL = 'WITHDRAWAL',
   SUBSCRIPTION = 'SUBSCRIPTION',
+  APPRENTICESHIP_FEE = 'APPRENTICESHIP_FEE',
   FEATURED_LISTING = 'FEATURED_LISTING',
   REFUND = 'REFUND',
   DEPOSIT = 'DEPOSIT',
@@ -141,4 +143,17 @@ export enum ReportStatus {
   REVIEWED = 'REVIEWED',
   DISMISSED = 'DISMISSED',
   ACTIONED = 'ACTIONED',
+}
+
+export enum ApprenticeshipRequestStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+  WITHDRAWN = 'WITHDRAWN',
+}
+
+export enum ApprenticeshipStatus {
+  ACTIVE = 'ACTIVE',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
 }

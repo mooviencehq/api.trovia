@@ -37,7 +37,8 @@ const USER_RELATIONS = [
   'workerProfile.skills.skill',
   'workerProfile.skills.skill.category',
   'workerProfile.portfolio',
-  'clientProfile',
+    'clientProfile',
+  'apprenticeProfile',
   'badges',
   'wallet',
   'state',
@@ -63,8 +64,10 @@ export function homePathFor(accountType: AccountType | string) {
   switch (accountType) {
     case AccountType.ADMIN:
       return '/admin/overview';
-    case AccountType.CLIENT:
+        case AccountType.CLIENT:
       return '/client/overview';
+    case AccountType.APPRENTICE:
+      return '/apprentice/overview';
     default:
       return '/dashboard/overview';
   }
@@ -100,10 +103,6 @@ export class AuthService {
   private async setting<K extends 'auth.requireEmailVerification' | 'auth.allowSelfRegistration'>(key: K, fallback: boolean) {
     if (!this.settings) return fallback;
     return (await this.settings.get(key)) as boolean;
-  }
-
-  private get exposeDevOtp() {
-    return this.config.get('NODE_ENV') !== 'production';
   }
 
   private findByIdentifier(identifier: string) {
@@ -149,6 +148,7 @@ export class AuthService {
       dto.accountType === AccountType.WORKER || dto.accountType === AccountType.BOTH;
     const wantsClient =
       dto.accountType === AccountType.CLIENT || dto.accountType === AccountType.BOTH;
+    const wantsApprentice = dto.accountType === AccountType.APPRENTICE;
     const locationVerified = Boolean(dto.communityId && dto.latitude && dto.longitude);
 
     const user = this.users.create({
@@ -167,6 +167,7 @@ export class AuthService {
       locationVerifiedAt: locationVerified ? new Date() : null,
       workerProfile: wantsWorker ? ({} as any) : undefined,
       clientProfile: wantsClient ? ({} as any) : undefined,
+      apprenticeProfile: wantsApprentice ? ({} as any) : undefined,
       wallet: {} as any,
     } as any) as unknown as User;
 
@@ -194,7 +195,6 @@ export class AuthService {
       maskedDestination: maskDestination(destination),
       resendAvailableIn: RESEND_COOLDOWN_SECONDS,
       message: `Account created. Enter the 6-digit code sent to ${maskDestination(destination)}.`,
-      ...(this.exposeDevOtp ? { devOtp: code } : {}),
     };
   }
 
@@ -217,10 +217,9 @@ export class AuthService {
     // Unverified accounts must confirm their email/phone before getting a session.
     if (user.accountType !== AccountType.ADMIN && !this.isVerified(user) && (await this.setting('auth.requireEmailVerification', true))) {
       const destination = this.verificationDestination(user);
-      let code: string | undefined;
       let resendAvailableIn = RESEND_COOLDOWN_SECONDS;
       try {
-        code = await this.issueOtp(destination, OTP_PURPOSE.ACCOUNT_VERIFICATION, user.id);
+        await this.issueOtp(destination, OTP_PURPOSE.ACCOUNT_VERIFICATION, user.id);
       } catch (err) {
         // A code was sent moments ago; let the user enter it rather than failing login.
         if (err instanceof HttpException && err.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
@@ -235,7 +234,6 @@ export class AuthService {
         maskedDestination: maskDestination(destination),
         resendAvailableIn,
         message: 'Please verify your account to continue.',
-        ...(this.exposeDevOtp && code ? { devOtp: code } : {}),
       };
     }
 
@@ -343,7 +341,6 @@ export class AuthService {
   async resendOtp(dto: ResendOtpDto) {
     const purpose = dto.purpose || OTP_PURPOSE.ACCOUNT_VERIFICATION;
     const user = await this.findByIdentifier(dto.destination);
-    let code: string | undefined;
 
     if (user && user.status === UserStatus.ACTIVE) {
       const destination = dto.destination.includes('@')
@@ -353,14 +350,13 @@ export class AuthService {
         purpose === OTP_PURPOSE.PASSWORD_RESET || !this.isVerified(user);
       if (needsCode) {
         // Cooldown errors are surfaced so the UI can show an accurate timer.
-        code = await this.issueOtp(destination, purpose, user.id);
+        await this.issueOtp(destination, purpose, user.id);
       }
     }
 
     return {
       message: 'If the details match an account, a new code is on its way.',
       resendAvailableIn: RESEND_COOLDOWN_SECONDS,
-      ...(this.exposeDevOtp && code ? { devOtp: code } : {}),
     };
   }
 
@@ -398,12 +394,11 @@ export class AuthService {
 
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.findByIdentifier(dto.identifier);
-    let code: string | undefined;
 
     if (user && user.status === UserStatus.ACTIVE) {
       const destination = dto.identifier.includes('@') ? user.email : user.phone;
       try {
-        code = await this.issueOtp(destination, OTP_PURPOSE.PASSWORD_RESET, user.id);
+        await this.issueOtp(destination, OTP_PURPOSE.PASSWORD_RESET, user.id);
       } catch (err) {
         // Swallow cooldown errors so responses can't be used to probe for accounts.
         if (!(err instanceof HttpException && err.getStatus() === HttpStatus.TOO_MANY_REQUESTS)) {
@@ -415,7 +410,6 @@ export class AuthService {
     return {
       message: 'If an account matches those details, we have sent a 6-digit reset code.',
       resendAvailableIn: RESEND_COOLDOWN_SECONDS,
-      ...(this.exposeDevOtp && code ? { devOtp: code } : {}),
     };
   }
 

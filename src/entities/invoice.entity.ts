@@ -64,6 +64,9 @@ export class Invoice {
   @JoinColumn({ name: 'userId' })
   user: User;
 
+  @Column({ nullable: true })
+  apprenticeshipId: string;
+
   @Column()
   title: string;
 

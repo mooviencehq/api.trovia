@@ -118,6 +118,9 @@ export class User {
   @OneToOne(() => ClientProfile, (profile) => profile.user, { cascade: true })
   clientProfile: Relation<ClientProfile>;
 
+  @OneToOne(() => ApprenticeProfile, (profile) => profile.user, { cascade: true })
+  apprenticeProfile: Relation<ApprenticeProfile>;
+
   @OneToOne(() => Wallet, (wallet) => wallet.user, { cascade: true })
   wallet: Relation<Wallet>;
 
@@ -179,6 +182,14 @@ export class WorkerProfile {
   @Column({ default: 0 })
   reviewCount: number;
 
+  /** Whether this artisan accepts new apprentices. */
+  @Column({ default: false })
+  acceptsApprentices: boolean;
+
+  /** Periods (in months) this artisan offers for apprenticeships. */
+  @Column({ type: 'json', nullable: true })
+  apprenticePeriods: number[] | null;
+
   /** Paid-plan workers are listed first in search until this date. */
   @Column({ type: 'timestamptz', nullable: true })
   featuredUntil: Date | null;
@@ -234,6 +245,37 @@ export class ClientProfile {
 
   @Column({ default: 0 })
   reviewCount: number;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+
+@Entity('apprentice_profiles')
+export class ApprenticeProfile {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  userId: string;
+
+  @OneToOne(() => User, (user) => user.apprenticeProfile, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column({ type: 'text', nullable: true })
+  goals: string;
+
+  @Column({ nullable: true })
+  educationLevel: string;
+
+  @Column({ nullable: true })
+  preferredTrade: string;
+
+  @Column({ nullable: true })
+  availability: string;
 
   @CreateDateColumn()
   createdAt: Date;

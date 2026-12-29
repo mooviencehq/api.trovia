@@ -9,9 +9,15 @@ import {
 } from 'class-validator';
 
 export class CreateReviewDto {
-  @ApiProperty()
+  @ApiPropertyOptional()
   @IsString()
-  jobId: string;
+  @IsOptional()
+  jobId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  apprenticeshipId?: string;
 
   @ApiPropertyOptional({ description: 'Needed when the client hired several workers' })
   @IsString()

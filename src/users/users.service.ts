@@ -4,6 +4,7 @@ import { In, IsNull, Repository } from 'typeorm';
 import { AccountType } from '../entities';
 import {
   Application,
+  ApprenticeProfile,
   ClientProfile,
   Job,
   JobStatus,
@@ -28,6 +29,7 @@ import {
   AddSkillDto,
   CreateSavedSearchDto,
   PortfolioItemDto,
+  UpdateApprenticeProfileDto,
   UpdateClientProfileDto,
   UpdateUserDto,
   UpdateWorkerProfileDto,
@@ -41,7 +43,8 @@ const USER_RELATIONS = [
   'workerProfile.skills.skill',
   'workerProfile.skills.skill.category',
   'workerProfile.portfolio',
-  'clientProfile',
+    'clientProfile',
+  'apprenticeProfile',
   'badges',
   'wallet',
   'state',
@@ -190,6 +193,22 @@ export class UsersService {
       Object.assign(profile, dto);
     }
     await this.clientProfiles.save(profile);
+    return profile;
+  }
+
+  private async ensureApprentice(userId: string) {
+    let profile = await this.users.manager.findOne(ApprenticeProfile, { where: { userId } });
+    if (!profile) {
+      profile = this.users.manager.create(ApprenticeProfile, { userId });
+      await this.users.manager.save(ApprenticeProfile, profile);
+    }
+    return profile;
+  }
+
+  async updateApprenticeProfile(userId: string, dto: UpdateApprenticeProfileDto) {
+    const profile = await this.ensureApprentice(userId);
+    Object.assign(profile, dto);
+    await this.users.manager.save(ApprenticeProfile, profile);
     return profile;
   }
 
@@ -432,6 +451,7 @@ export class UsersService {
     lgaId?: string;
     available?: string;
     verified?: string;
+    acceptingApprentices?: string;
     sort?: string;
     page?: number;
     limit?: number;
@@ -471,6 +491,7 @@ export class UsersService {
     if (query.stateId) qb.andWhere('user.stateId = :stateId', { stateId: query.stateId });
     if (query.lgaId) qb.andWhere('user.lgaId = :lgaId', { lgaId: query.lgaId });
     if (query.available === 'true') qb.andWhere('profile.isAvailable = true');
+    if (query.acceptingApprentices === 'true') qb.andWhere('profile.acceptsApprentices = true');
     if (query.verified === 'true') {
       qb.andWhere("EXISTS (SELECT 1 FROM verification_badges b WHERE b.\"userId\" = user.id AND b.status = 'VERIFIED')");
     }

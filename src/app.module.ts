@@ -8,6 +8,7 @@ import { AdminModule } from './admin/admin.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ApplicationsModule } from './applications/applications.module';
+import { ApprenticeshipsModule } from './apprenticeships/apprenticeships.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
 import { CvModule } from './cv/cv.module';
@@ -61,6 +62,7 @@ const ENTITIES = Object.values(entityModule).filter(
     BusinessPagesModule,
     JobsModule,
     ApplicationsModule,
+    ApprenticeshipsModule,
     MatchingModule,
     MessagesModule,
     ReviewsModule,

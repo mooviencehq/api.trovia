@@ -62,6 +62,17 @@ export class PaymentsController {
     return this.payments.verify(userId, reference);
   }
 
+  @Post('invoices/:invoiceId/pay')
+  @ApiOperation({ summary: 'Pay an apprentice invoice' })
+  payInvoice(
+    @CurrentUser('id') userId: string,
+    @Param('invoiceId') invoiceId: string,
+    @Body('source') source?: string,
+    @Body('callbackUrl') callbackUrl?: string,
+  ) {
+    return this.payments.payInvoice(userId, invoiceId, (source as any) || 'card', callbackUrl);
+  }
+
   @Public()
   @Post('webhook')
   @ApiOperation({ summary: 'Paystack webhook receiver' })

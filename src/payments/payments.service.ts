@@ -6,6 +6,7 @@ import {
   AccountType,
   Application,
   ApplicationStatus,
+  Invoice,
   Job,
   JobStatus,
   JobVisibility,
@@ -47,6 +48,7 @@ export class PaymentsService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
     @InjectRepository(Application) private readonly applications: Repository<Application>,
+    @InjectRepository(Invoice) private readonly invoices: Repository<Invoice>,
     private readonly paystack: PaystackService,
     private readonly config: ConfigService,
     private readonly notifications: NotificationsService,
@@ -86,6 +88,7 @@ export class PaymentsService {
     type: TransactionType;
     amount: number;
     jobId?: string;
+    apprenticeshipId?: string;
     metadata: Record<string, unknown>;
     callbackUrl?: string;
   }) {
@@ -106,6 +109,7 @@ export class PaymentsService {
         reference,
         userId: params.userId,
         jobId: params.jobId,
+        apprenticeshipId: params.apprenticeshipId,
         type: params.type,
         status: TransactionStatus.PENDING,
         amount: params.amount,
@@ -195,6 +199,45 @@ export class PaymentsService {
     });
   }
 
+  /** Pays an apprentice invoice from wallet or card. */
+  async payInvoice(userId: string, invoiceId: string, source: PaySource = 'card', callbackUrl?: string) {
+    const invoice = await this.invoices.findOne({ where: { id: invoiceId, userId } });
+    if (!invoice) throw new NotFoundException('Invoice not found');
+    const data = (invoice.data ?? {}) as any;
+    if (data.status === 'PAID') throw new BadRequestException('Invoice already paid');
+    const amount = Number(data.amount || 0);
+    if (!amount) throw new BadRequestException('Invoice has no amount');
+
+    if (source === 'wallet') {
+      await this.debitWallet(userId, amount);
+      const reference = ref('APPRENTICESHIP');
+      await this.transactionsRepo.save(
+        this.transactionsRepo.create({
+          reference,
+          userId,
+          type: TransactionType.APPRENTICESHIP_FEE,
+          status: TransactionStatus.SUCCESS,
+          amount,
+          provider: 'wallet',
+          apprenticeshipId: invoice.apprenticeshipId,
+          metadata: { source: 'wallet', invoiceId },
+        }),
+      );
+      invoice.data = { ...data, status: 'PAID', paidAt: new Date().toISOString(), reference };
+      await this.invoices.save(invoice);
+      await this.notify(userId, 'Invoice paid', `₦${amount.toLocaleString()} paid for ${invoice.title}.`);
+      return { status: TransactionStatus.SUCCESS };
+    }
+    return this.startCardPayment({
+      userId,
+      type: TransactionType.APPRENTICESHIP_FEE,
+      amount,
+      apprenticeshipId: invoice.apprenticeshipId,
+      metadata: { purpose: 'apprentice_invoice', invoiceId },
+      callbackUrl,
+    });
+  }
+
   /** Confirms a card payment the user just returned from. */
   async verify(userId: string, reference: string) {
     const transaction = await this.transactionsRepo.findOne({ where: { reference } });
@@ -249,6 +292,17 @@ export class PaymentsService {
         break;
       case TransactionType.FEATURED_LISTING:
         await this.applyPromotion(transaction.jobId, meta.visibility, meta.durationDays);
+        break;
+      case TransactionType.APPRENTICESHIP_FEE:
+        if (meta.invoiceId) {
+          const inv = await this.invoices.findOne({ where: { id: meta.invoiceId } });
+          if (inv) {
+            const d = (inv.data ?? {}) as any;
+            inv.data = { ...d, status: 'PAID', paidAt: new Date().toISOString(), reference };
+            await this.invoices.save(inv);
+          }
+        }
+        await this.notify(transaction.userId, 'Invoice paid', `₦${transaction.amount.toLocaleString()} paid.`);
         break;
     }
     return { status: transaction.status, type: transaction.type, transaction };
