@@ -137,13 +137,53 @@ export class ClooveAdapter implements PaymentProviderAdapter {
     };
   }
 
-  async verifyFunding(providerReference: string): Promise<FundingStatus> {
+  async verifyFunding(
+    providerReference: string,
+    context?: { displayReference?: string; reference?: string },
+  ): Promise<FundingStatus> {
+    const displayReference =
+      context?.displayReference || (providerReference.startsWith('CLV-PL-') ? providerReference : undefined);
+    if (displayReference) {
+      try {
+        const check = await this.cloove.checkoutPayment(displayReference);
+        const data = check?.data ?? check ?? {};
+        const state = String(data.state || '').toLowerCase();
+        const status = String(data.status || '').toUpperCase();
+        const paid = data.paid;
+        const isPaid =
+          (paid !== null && paid !== undefined && paid !== false) ||
+          data.verified === true ||
+          ['paid', 'confirmed', 'success', 'successful', 'completed'].includes(state) ||
+          ['PAID', 'SUCCESS', 'SUCCESSFUL', 'COMPLETED'].includes(status);
+        const isFailed =
+          ['expired', 'cancelled', 'canceled', 'failed'].includes(state) ||
+          ['EXPIRED', 'CANCELLED', 'CANCELED', 'FAILED'].includes(status);
+        const amount =
+          Number(
+            (typeof paid === 'object' && paid
+              ? paid.subtotal ?? paid.amount
+              : undefined) ??
+              data.transfer?.subtotal ??
+              data.totalAmount ??
+              data.transfer?.amount ??
+              0,
+          ) || undefined;
+        return {
+          status: isPaid ? 'SUCCESS' : isFailed ? 'FAILED' : 'PENDING',
+          amount: isPaid ? amount : undefined,
+          providerReference,
+          raw: data,
+        };
+      } catch {
+        // Fall back to the authenticated payment link status below.
+      }
+    }
     let link: any;
     try {
       link = await this.cloove.paymentLink(providerReference);
     } catch {
       // The stored reference may be a display reference (CLV-PL-...), which the detail endpoint does not accept.
-      const list = await this.cloove.listPaymentLinks({ search: providerReference, limit: 5 });
+      const list = await this.cloove.listPaymentLinks({ search: displayReference || providerReference, limit: 5 });
       const rows = list?.data ?? [];
       link = rows.find((l: any) => l.id === providerReference || l.reference === providerReference) || rows[0];
     }

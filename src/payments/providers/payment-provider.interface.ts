@@ -105,7 +105,10 @@ export interface PaymentProviderAdapter {
     amount?: number;
     customer?: FundingCustomer;
   }): Promise<FundingBankTransfer>;
-  verifyFunding(providerReference: string): Promise<FundingStatus>;
+  verifyFunding(
+    providerReference: string,
+    context?: { displayReference?: string; reference?: string },
+  ): Promise<FundingStatus>;
   listBanks(): Promise<ProviderBank[]>;
   resolveAccount(accountNumber: string, bankCode: string): Promise<ResolvedAccount>;
   ensurePayoutAccount(wallet: Wallet, params: PayoutAccountParams): Promise<PayoutAccountResult>;

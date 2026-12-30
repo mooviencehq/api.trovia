@@ -315,7 +315,11 @@ export class PaymentsService {
       return { status: transaction.status, type: transaction.type, transaction };
     }
     const adapter = await this.providers.forProvider(transaction.provider);
-    const data = await adapter.verifyFunding(transaction.providerRef || reference);
+    const meta = (transaction.metadata ?? {}) as Record<string, any>;
+    const data = await adapter.verifyFunding(transaction.providerRef || reference, {
+      displayReference: meta.providerDisplayReference,
+      reference: transaction.reference,
+    });
     if (data.status !== 'SUCCESS') {
       if (data.status === 'FAILED') {
         transaction.status = TransactionStatus.FAILED;
@@ -337,7 +341,6 @@ export class PaymentsService {
       return { status: current?.status, type: transaction.type, transaction: current };
     }
     transaction.status = TransactionStatus.SUCCESS;
-    const meta = (transaction.metadata ?? {}) as Record<string, any>;
 
     switch (transaction.type) {
       case TransactionType.DEPOSIT:
