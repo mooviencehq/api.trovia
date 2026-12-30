@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadGatewayException, Injectable } from '@nestjs/common';
 import { SettingsService } from '../../settings/settings.service';
 import { ClooveAdapter } from './cloove.adapter';
 import { ManualAdapter, PaystackAdapter } from './manual.adapter';
-import { PaymentProviderAdapter, ProviderId } from './payment-provider.interface';
+import { PaymentProviderAdapter, ProviderBank, ProviderId } from './payment-provider.interface';
 
 const PROVIDER_IDS: ProviderId[] = ['cloove', 'paystack', 'manual'];
 
@@ -43,5 +43,35 @@ export class PaymentProvidersService {
 
   async isOnlineEnabled() {
     return (await this.active()).id !== 'manual';
+  }
+
+  private bankCache: { at: number; banks: ProviderBank[] } | null = null;
+
+  /**
+   * Bank list for withdrawals. Uses the active provider, keeps the last good list for a day,
+   * and falls back to Paystack bank codes when the active provider is down.
+   */
+  async listBanks(): Promise<ProviderBank[]> {
+    const adapter = await this.active();
+    try {
+      const banks = await adapter.listBanks();
+      if (banks?.length) {
+        this.bankCache = { at: Date.now(), banks };
+        return banks;
+      }
+    } catch {
+      // The active provider may be down; try the cache and the fallback below.
+    }
+    if (this.bankCache && Date.now() - this.bankCache.at < 86_400_000) return this.bankCache.banks;
+    if (adapter.id !== 'paystack' && (await this.paystack.isConfigured())) {
+      try {
+        const banks = await this.paystack.listBanks();
+        if (banks.length) return banks;
+      } catch {
+        // Fall through to the error below.
+      }
+    }
+    if (this.bankCache) return this.bankCache.banks;
+    throw new BadGatewayException('Could not load the bank list right now. Please try again.');
   }
 }

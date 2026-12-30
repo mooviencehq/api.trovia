@@ -481,9 +481,8 @@ export class PaymentsService {
 
   // ---------------------------------------------------------------- bank & withdrawals
 
-  async banks() {
-    const adapter = await this.providers.active();
-    return adapter.listBanks();
+  banks() {
+    return this.providers.listBanks();
   }
 
   async updateBankAccount(userId: string, dto: UpdateBankAccountDto) {
