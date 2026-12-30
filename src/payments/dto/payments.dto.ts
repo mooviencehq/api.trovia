@@ -88,10 +88,15 @@ export class UpdateBankAccountDto {
   @IsString()
   bankCode: string;
 
-  @ApiPropertyOptional({ description: 'Used if Paystack does not return a name' })
+  @ApiPropertyOptional({ description: 'Used if the provider does not return a name' })
   @IsString()
   @IsOptional()
   accountName?: string;
+
+  @ApiPropertyOptional({ description: 'Bank name, used when the provider does not return it' })
+  @IsString()
+  @IsOptional()
+  bankName?: string;
 }
 
 export class TransactionsQueryDto extends PaginationDto {

@@ -19,12 +19,14 @@ import {
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AdminController } from './admin.controller';
 import { JobsModule } from '../jobs/jobs.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { AdminService } from './admin.service';
 
 @Module({
   imports: [
     NotificationsModule,
     JobsModule,
+    PaymentsModule,
     TypeOrmModule.forFeature([
       User,
       Job,

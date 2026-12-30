@@ -425,7 +425,10 @@ export class Wallet {
   @Column({ default: 'NGN' })
   currency: string;
 
-  // Paystack transfer details
+  // Bank account used for withdrawals (provider-agnostic).
+  @Column({ nullable: true })
+  bankName: string;
+
   @Column({ nullable: true })
   bankCode: string;
 
@@ -435,8 +438,17 @@ export class Wallet {
   @Column({ nullable: true })
   accountName: string;
 
+  /** Legacy Paystack transfer recipient code. */
   @Column({ nullable: true })
   recipientCode: string;
+
+  /** Provider where the payout account lives (e.g. cloove). */
+  @Column({ nullable: true })
+  payoutProvider: string;
+
+  /** Payout account ID at the provider (Cloove payout account id). */
+  @Column({ nullable: true })
+  payoutAccountId: string;
 
   @CreateDateColumn()
   createdAt: Date;

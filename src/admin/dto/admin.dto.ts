@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDefined, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsDefined, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import {
   AccountType,
   ApplicationStatus,
@@ -122,6 +122,52 @@ export class CreateAdminDto {
   @ApiProperty() @IsEmail() email: string;
   @ApiProperty() @IsString() @MinLength(2) fullName: string;
   @ApiProperty() @Matches(/^(?=.*[A-Za-z])(?=.*\d).{8,}$/, { message: 'Password needs at least 8 characters with a letter and a number' }) password: string;
+}
+
+export class ClooveConfigDto {
+  @ApiPropertyOptional({ description: 'Cloove secret API key (clv_live_sk_...). Leave blank or masked to keep the current key.' })
+  @IsString()
+  @IsOptional()
+  apiKey?: string;
+
+  @ApiPropertyOptional({ description: 'Cloove webhook signing secret (whsec_...). Leave blank or masked to keep it.' })
+  @IsString()
+  @IsOptional()
+  webhookSecret?: string;
+
+  @ApiPropertyOptional() @IsString() @IsOptional() baseUrl?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() checkoutBaseUrl?: string;
+  @ApiPropertyOptional() @IsBoolean() @IsOptional() enabled?: boolean;
+  @ApiPropertyOptional() @IsBoolean() @IsOptional() testMode?: boolean;
+}
+
+export class ToggleProviderDto {
+  @ApiPropertyOptional() @IsBoolean() @IsOptional() enabled?: boolean;
+}
+
+export class UpdateProviderConfigDto {
+  @ApiPropertyOptional({ enum: ['cloove', 'paystack', 'manual'] })
+  @IsIn(['cloove', 'paystack', 'manual'])
+  @IsOptional()
+  activeProvider?: 'cloove' | 'paystack' | 'manual';
+
+  @ApiPropertyOptional({ type: ClooveConfigDto })
+  @ValidateNested()
+  @Type(() => ClooveConfigDto)
+  @IsOptional()
+  cloove?: ClooveConfigDto;
+
+  @ApiPropertyOptional({ type: ToggleProviderDto })
+  @ValidateNested()
+  @Type(() => ToggleProviderDto)
+  @IsOptional()
+  paystack?: ToggleProviderDto;
+
+  @ApiPropertyOptional({ type: ToggleProviderDto })
+  @ValidateNested()
+  @Type(() => ToggleProviderDto)
+  @IsOptional()
+  manual?: ToggleProviderDto;
 }
 
 export class CreditWalletDto {

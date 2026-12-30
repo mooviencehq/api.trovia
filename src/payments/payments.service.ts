@@ -22,7 +22,8 @@ import {
   WorkerProfile,
 } from '../entities';
 import { UpdateBankAccountDto } from './dto/payments.dto';
-import { PaystackService } from './paystack.service';
+import { PaymentProvidersService } from './providers/payment-providers.service';
+import { ClooveClient } from './providers/cloove.client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -49,7 +50,8 @@ export class PaymentsService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
     @InjectRepository(Application) private readonly applications: Repository<Application>,
     @InjectRepository(Invoice) private readonly invoices: Repository<Invoice>,
-    private readonly paystack: PaystackService,
+    private readonly providers: PaymentProvidersService,
+    private readonly cloove: ClooveClient,
     private readonly config: ConfigService,
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
@@ -70,11 +72,24 @@ export class PaymentsService {
     return this.config.get<string>('PAYSTACK_CALLBACK_URL') || (frontend ? `${frontend}/payments/callback` : undefined);
   }
 
-  private async emailFor(userId: string) {
+  private async customerFor(userId: string) {
     const user = await this.users.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
-    if (!user.email) throw new BadRequestException('Add an email address to your account to pay by card');
-    return user.email;
+    if (!user.email && !user.phone) {
+      throw new BadRequestException('Add an email address or phone number to your account to pay online');
+    }
+    return { name: user.fullName || undefined, email: user.email || undefined, phone: user.phone || undefined };
+  }
+
+  private titleFor(type: TransactionType) {
+    const labels: Record<string, string> = {
+      [TransactionType.DEPOSIT]: 'Trovia wallet top-up',
+      [TransactionType.ESCROW_DEPOSIT]: 'Trovia escrow funding',
+      [TransactionType.SUBSCRIPTION]: 'Trovia subscription',
+      [TransactionType.FEATURED_LISTING]: 'Trovia job promotion',
+      [TransactionType.APPRENTICESHIP_FEE]: 'Trovia apprenticeship fee',
+    };
+    return labels[type] || 'Trovia payment';
   }
 
   /** Returns the bank account users transfer money to for manual wallet top-ups. */
@@ -82,7 +97,7 @@ export class PaymentsService {
     return this.settings.get('payments.receivingAccount');
   }
 
-  /** Starts a Paystack checkout and records it as a pending transaction. */
+  /** Starts a payment through the active provider adapter and records it as pending locally. */
   private async startCardPayment(params: {
     userId: string;
     type: TransactionType;
@@ -92,16 +107,22 @@ export class PaymentsService {
     metadata: Record<string, unknown>;
     callbackUrl?: string;
   }) {
-    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) {
-      throw new BadRequestException('Card payments are not available right now. Top up your wallet by bank transfer instead.');
+    const adapter = await this.providers.active();
+    if (adapter.id === 'manual') {
+      if (adapter.id === 'manual' && !(await this.providers.isOnlineEnabled())) {
+        throw new BadRequestException('Online payments are not available right now. Top up your wallet by bank transfer instead.');
+      }
     }
-    const email = await this.emailFor(params.userId);
+    const customer = await this.customerFor(params.userId);
     const reference = ref(params.type);
-    const init = await this.paystack.initialize({
-      email,
-      amountKobo: Math.round(params.amount * 100),
+    const checkout = await adapter.createFunding({
       reference,
-      callbackUrl: this.callbackUrl(params.callbackUrl),
+      amount: params.amount,
+      currency: 'NGN',
+      title: this.titleFor(params.type),
+      description: `Trovia · ${params.type.toLowerCase().replace(/_/g, ' ')} · ${reference}`,
+      customer,
+      redirectUrl: this.callbackUrl(params.callbackUrl),
       metadata: { userId: params.userId, ...params.metadata },
     });
     await this.transactionsRepo.save(
@@ -113,12 +134,17 @@ export class PaymentsService {
         type: params.type,
         status: TransactionStatus.PENDING,
         amount: params.amount,
-        provider: 'paystack',
-        providerRef: init.reference,
-        metadata: { ...params.metadata, source: 'card' },
+        provider: adapter.id,
+        providerRef: checkout.providerReference,
+        metadata: {
+          ...params.metadata,
+          source: adapter.id,
+          checkoutUrl: checkout.checkoutUrl,
+          providerDisplayReference: checkout.providerDisplayReference,
+        },
       }),
     );
-    return { reference, authorizationUrl: init.authorization_url, accessCode: init.access_code };
+    return { reference, authorizationUrl: checkout.checkoutUrl, provider: adapter.id, accessCode: (checkout as any).accessCode };
   }
 
   /** Takes money from the wallet's spendable balance for an in-app payment. */
@@ -255,22 +281,23 @@ export class PaymentsService {
     if (transaction.status !== TransactionStatus.PENDING) {
       return { status: transaction.status, type: transaction.type, transaction };
     }
-    const data = await this.paystack.verify(reference);
-    if (data.status !== 'success') {
-      if (['failed', 'abandoned', 'reversed'].includes(data.status)) {
+    const adapter = await this.providers.forProvider(transaction.provider);
+    const data = await adapter.verifyFunding(transaction.providerRef || reference);
+    if (data.status !== 'SUCCESS') {
+      if (data.status === 'FAILED') {
         transaction.status = TransactionStatus.FAILED;
         await this.transactionsRepo.save(transaction);
       }
       return { status: transaction.status, type: transaction.type, transaction, providerStatus: data.status };
     }
-    if (Math.round(data.amount) < Math.round(transaction.amount * 100)) {
+    if (data.amount != null && Math.round(data.amount) < Math.round(transaction.amount)) {
       throw new BadRequestException('The amount paid does not match this payment');
     }
 
     // Claim the transaction atomically so a webhook and a browser return cannot both apply it.
     const claimed = await this.transactionsRepo.update(
       { id: transaction.id, status: TransactionStatus.PENDING },
-      { status: TransactionStatus.SUCCESS, providerRef: data.reference },
+      { status: TransactionStatus.SUCCESS, providerRef: data.providerReference || transaction.providerRef || reference },
     );
     if (!claimed.affected) {
       const current = await this.transactionsRepo.findOne({ where: { id: transaction.id } });
@@ -309,7 +336,8 @@ export class PaymentsService {
   }
 
   async handleWebhook(rawBody: Buffer | undefined, signature?: string, payload?: any) {
-    if (!this.paystack.verifySignature(rawBody, signature)) throw new BadRequestException('Invalid signature');
+    const valid = await this.paystackVerifySignature(rawBody, signature);
+    if (!valid) throw new BadRequestException('Invalid signature');
     const reference = payload?.data?.reference;
     if (payload?.event === 'charge.success' && reference) {
       const known = await this.transactionsRepo.findOne({ where: { reference } });
@@ -332,47 +360,154 @@ export class PaymentsService {
     return { message: 'Webhook processed' };
   }
 
+  /** Paystack webhook signature check (HMAC SHA512 over the raw body). */
+  private async paystackVerifySignature(rawBody: Buffer | undefined, signature?: string) {
+    const { createHmac, timingSafeEqual } = await import('crypto');
+    const secret = this.config.get<string>('PAYSTACK_SECRET_KEY');
+    if (!rawBody || !signature || !secret) return false;
+    const hash = createHmac('sha512', secret).update(rawBody).digest('hex');
+    const a = Buffer.from(hash);
+    const b = Buffer.from(signature);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  /** Moves a pending withdrawal to its final state once the provider confirms it. Safe to call twice. */
+  async finalizeWithdrawal(transactionId: string, ok: boolean, meta?: Record<string, any>) {
+    const transaction = await this.transactionsRepo.findOne({ where: { id: transactionId } });
+    if (!transaction || transaction.status !== TransactionStatus.PENDING) return transaction;
+    const claimed = await this.transactionsRepo.update(
+      { id: transaction.id, status: TransactionStatus.PENDING },
+      { status: ok ? TransactionStatus.SUCCESS : TransactionStatus.FAILED, metadata: { ...(transaction.metadata || {}), ...(meta || {}) } },
+    );
+    if (!claimed.affected) return this.transactionsRepo.findOne({ where: { id: transaction.id } });
+    const amount = Number(transaction.amount);
+    if (ok) {
+      await this.notify(transaction.userId, 'Withdrawal sent', `₦${amount.toLocaleString()} has been sent to your bank account.`);
+    } else {
+      await this.creditWallet(transaction.userId, amount);
+      await this.notify(transaction.userId, 'Withdrawal failed', `Your withdrawal of ₦${amount.toLocaleString()} did not go through, so the money is back in your wallet.`);
+    }
+    return this.transactionsRepo.findOne({ where: { id: transaction.id } });
+  }
+
+  /** Cloove webhook receiver: verifies the signature and settles the matching local transaction. */
+  async handleClooveWebhook(rawBody: Buffer | undefined, signature: string | undefined, payload: any) {
+    if (!(await this.cloove.verifyWebhook(rawBody, signature))) {
+      throw new BadRequestException('Invalid signature');
+    }
+    const type = String(payload?.type || payload?.event || '');
+    const data = payload?.data ?? {};
+    if (type === 'payment.received') {
+      const linkId = data.paymentLink?.id || data.metadata?.paymentLinkId || data.paymentLinkId;
+      const linkReference = data.paymentLink?.reference || data.metadata?.paymentLinkReference;
+      const pending = await this.transactionsRepo.find({
+        where: { provider: 'cloove', status: TransactionStatus.PENDING },
+        order: { createdAt: 'DESC' },
+        take: 200,
+      });
+      const match = pending.find((t) => {
+        const meta = (t.metadata ?? {}) as Record<string, any>;
+        return (
+          (linkId && (t.providerRef === linkId || meta.providerDisplayReference === linkId)) ||
+          (linkReference && (meta.providerDisplayReference === linkReference || t.providerRef === linkReference))
+        );
+      });
+      if (match) {
+        try {
+          await this.settle(match.reference);
+        } catch {
+          // The webhook is a notification; the admin sync/requery can settle it later if Cloove is slow.
+        }
+      }
+      return { message: 'Webhook processed' };
+    }
+    if (type === 'wallet.withdrawal.completed' || type === 'wallet.withdrawal.failed') {
+      const withdrawalId = data.metadata?.withdrawalId || data.entityId || data.withdrawalId || data.id;
+      const externalReference = data.metadata?.externalReference || data.externalReference || data.reference;
+      const pending = await this.transactionsRepo.find({
+        where: { type: TransactionType.WITHDRAWAL, status: TransactionStatus.PENDING },
+        order: { createdAt: 'DESC' },
+        take: 200,
+      });
+      const match = pending.find(
+        (t) => (withdrawalId && t.providerRef === withdrawalId) || (externalReference && (t.providerRef === externalReference || t.reference === externalReference)),
+      );
+      if (match) {
+        await this.finalizeWithdrawal(match.id, type === 'wallet.withdrawal.completed', {
+          webhookEvent: type,
+          webhookEventId: payload?.id,
+        });
+      }
+      return { message: 'Webhook processed' };
+    }
+    return { message: 'Webhook ignored' };
+  }
+
   // ---------------------------------------------------------------- bank & withdrawals
 
-  banks() {
-    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) return Promise.resolve([]);
-    return this.paystack.listBanks();
+  async banks() {
+    const adapter = await this.providers.active();
+    return adapter.listBanks();
   }
 
   async updateBankAccount(userId: string, dto: UpdateBankAccountDto) {
-    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) {
-      throw new BadRequestException('Bank accounts can only be saved when payouts are enabled.');
-    }
+    const adapter = await this.providers.active();
     const wallet = await this.ensureWallet(userId);
-    const resolved = await this.paystack.resolveAccount(dto.accountNumber, dto.bankCode);
-    const accountName = resolved.account_name || dto.accountName;
+    const resolved = await adapter.resolveAccount(dto.accountNumber, dto.bankCode);
+    const accountName = dto.accountName || resolved.accountName;
     if (!accountName) throw new BadRequestException('Could not confirm the account name for this bank account');
-    const recipient = await this.paystack.createTransferRecipient({ name: accountName, accountNumber: dto.accountNumber, bankCode: dto.bankCode });
+    const banks: { name: string; code: string }[] = await adapter.listBanks().catch(() => [] as { name: string; code: string }[]);
+    const bankName = dto.bankName || banks.find((b) => String(b.code) === String(dto.bankCode))?.name || dto.bankCode;
+    const payout = await adapter.ensurePayoutAccount(wallet, {
+      bankName,
+      bankCode: dto.bankCode,
+      accountNumber: dto.accountNumber,
+      accountName,
+      existingPayoutAccountId: wallet.payoutProvider === adapter.id ? wallet.payoutAccountId : undefined,
+    });
+    wallet.bankName = bankName;
     wallet.bankCode = dto.bankCode;
     wallet.accountNumber = dto.accountNumber;
-    wallet.accountName = accountName;
-    wallet.recipientCode = recipient.recipient_code;
+    wallet.accountName = payout.accountName || accountName;
+    wallet.payoutProvider = adapter.id;
+    wallet.payoutAccountId = payout.payoutAccountId;
+    if (adapter.id === 'paystack') wallet.recipientCode = payout.payoutAccountId;
     await this.wallets.save(wallet);
-    return { bankCode: wallet.bankCode, accountNumber: wallet.accountNumber, accountName: wallet.accountName };
+    return {
+      bankName: wallet.bankName,
+      bankCode: wallet.bankCode,
+      accountNumber: wallet.accountNumber,
+      accountName: wallet.accountName,
+      provider: wallet.payoutProvider,
+    };
   }
 
   async withdraw(userId: string, amount: number) {
-    if (!this.config.get<string>('PAYSTACK_SECRET_KEY')) {
+    const adapter = await this.providers.active();
+    if (adapter.id === 'manual') {
       throw new BadRequestException('Bank payouts are not available right now. Contact support to arrange a payout.');
     }
     const minimum = await this.settings.get('payments.minimumWithdrawal');
     if (amount < minimum) throw new BadRequestException(`The minimum withdrawal is ₦${minimum.toLocaleString()}`);
     const wallet = await this.ensureWallet(userId);
     if (wallet.availableBalance < amount) throw new BadRequestException('Insufficient available balance');
-    if (!wallet.recipientCode) throw new BadRequestException('Add a bank account before withdrawing');
+    const hasAccount =
+      (adapter.id === 'paystack' && !!wallet.recipientCode) ||
+      (wallet.payoutProvider === adapter.id && !!wallet.payoutAccountId);
+    if (!hasAccount) {
+      throw new BadRequestException(
+        wallet.accountNumber ? 'Save your bank account again to enable withdrawals with the current provider.' : 'Add a bank account before withdrawing',
+      );
+    }
 
     const reference = ref('WITHDRAWAL');
-    // Paystack is asked first: if it refuses, nothing has left the wallet.
-    const transfer = await this.paystack.initiateTransfer({
-      amountKobo: Math.round(amount * 100),
-      recipientCode: wallet.recipientCode,
+    // The provider is asked first: if it refuses, nothing has left the wallet.
+    const transfer = await adapter.initiateWithdrawal({
       reference,
-      reason: 'Trovia withdrawal',
+      amount,
+      currency: wallet.currency || 'NGN',
+      payoutAccountId: wallet.payoutProvider === adapter.id ? wallet.payoutAccountId : undefined,
+      recipientCode: wallet.recipientCode,
     });
     await this.debitWallet(userId, amount);
     const transaction = await this.transactionsRepo.save(
@@ -380,13 +515,23 @@ export class PaymentsService {
         reference,
         userId,
         type: TransactionType.WITHDRAWAL,
-        status: transfer.status === 'success' ? TransactionStatus.SUCCESS : TransactionStatus.PENDING,
+        status: transfer.status === 'SUCCESS' ? TransactionStatus.SUCCESS : transfer.status === 'FAILED' ? TransactionStatus.FAILED : TransactionStatus.PENDING,
         amount,
-        provider: 'paystack',
-        providerRef: transfer.transfer_code || transfer.reference,
-        metadata: { bank: wallet.bankCode, account: wallet.accountNumber?.slice(-4) },
+        provider: adapter.id,
+        providerRef: transfer.providerRef,
+        metadata: {
+          source: adapter.id,
+          bank: wallet.bankCode,
+          bankName: wallet.bankName,
+          account: wallet.accountNumber?.slice(-4),
+        },
       }),
     );
+    if (transfer.status === 'FAILED') {
+      await this.creditWallet(userId, amount);
+      await this.notify(userId, 'Withdrawal failed', `Your withdrawal of ₦${amount.toLocaleString()} did not go through, so the money is back in your wallet.`);
+      return { message: 'Withdrawal failed', transaction };
+    }
     await this.notify(userId, 'Withdrawal started', `₦${amount.toLocaleString()} is on its way to your bank account.`);
     return { message: 'Withdrawal initiated', transaction };
   }
@@ -559,7 +704,8 @@ export class PaymentsService {
       promotionDays: await this.settings.get('fees.promotionDays'),
       minimumDeposit: await this.settings.get('payments.minimumDeposit'),
       minimumWithdrawal: await this.settings.get('payments.minimumWithdrawal'),
-      cardPaymentsEnabled: !!this.config.get<string>('PAYSTACK_SECRET_KEY'),
+      cardPaymentsEnabled: await this.providers.isOnlineEnabled(),
+      activeProvider: (await this.providers.active()).id,
       current,
     };
   }

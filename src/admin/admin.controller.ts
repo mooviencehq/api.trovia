@@ -5,6 +5,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { AdminService } from './admin.service';
+import { PaymentsAdminService } from '../payments/payments-admin.service';
 import {
   AdminApplicationsQueryDto,
   AdminAuditQueryDto,
@@ -24,6 +25,7 @@ import {
   ResolveDisputeDto,
   UpdateJobStatusDto,
   UpdateReportDto,
+  UpdateProviderConfigDto,
   UpdateSettingDto,
   UpdateTrustScoreDto,
   UpdateUserStatusDto,
@@ -34,7 +36,10 @@ import {
 @Roles(AccountType.ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly paymentsAdmin: PaymentsAdminService,
+  ) {}
 
   @Get('nav-counts')
   @ApiOperation({ summary: 'Items waiting for an admin, for sidebar badges' })
@@ -216,6 +221,37 @@ export class AdminController {
   @Delete('settings/:key')
   resetSetting(@CurrentUser('id') actor: string, @Param('key') key: string) {
     return this.admin.resetSetting(actor, key);
+  }
+
+  // payment providers
+  @Get('payments/providers')
+  @ApiOperation({ summary: 'Payment provider configuration (secrets masked)' })
+  providerConfig() {
+    return this.paymentsAdmin.getConfig();
+  }
+
+  @Patch('payments/providers')
+  @ApiOperation({ summary: 'Set the active payment provider and update provider credentials' })
+  updateProviderConfig(@CurrentUser('id') actor: string, @Body() dto: UpdateProviderConfigDto) {
+    return this.paymentsAdmin.updateConfig(actor, dto as any);
+  }
+
+  @Post('payments/providers/cloove/test')
+  @ApiOperation({ summary: 'Check the Cloove API key and wallet balance' })
+  testCloove() {
+    return this.paymentsAdmin.testCloove();
+  }
+
+  @Get('payments/cloove/overview')
+  @ApiOperation({ summary: 'Cloove wallet balance, payout accounts, transactions and withdrawals' })
+  clooveOverview() {
+    return this.paymentsAdmin.clooveOverview();
+  }
+
+  @Post('payments/cloove/sync')
+  @ApiOperation({ summary: 'Recheck pending funding and withdrawals against Cloove' })
+  syncCloove() {
+    return this.paymentsAdmin.syncCloove();
   }
 
   @Get('announcements')

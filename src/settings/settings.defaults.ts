@@ -20,6 +20,25 @@ export const SETTING_DEFAULTS = {
   'payments.minimumWithdrawal': 1000,
   /** Bank account where users transfer money for manual wallet top-ups. */
   'payments.receivingAccount': { bankName: '', accountNumber: '', accountName: '' } as { bankName: string; accountNumber: string; accountName: string },
+  /** Which payment adapter handles wallet funding and withdrawals: cloove, paystack or manual. */
+  'payments.activeProvider': 'cloove',
+  /** Payment provider credentials and switches. Secrets are masked when read by admins. */
+  'payments.providers': {
+    cloove: {
+      apiKey: '',
+      webhookSecret: '',
+      baseUrl: 'https://api.clooveai.com',
+      checkoutBaseUrl: 'https://app.clooveai.com/checkout',
+      enabled: true,
+      testMode: false,
+    },
+    paystack: { enabled: true },
+    manual: { enabled: true },
+  } as {
+    cloove: { apiKey: string; webhookSecret: string; baseUrl: string; checkoutBaseUrl: string; enabled: boolean; testMode: boolean };
+    paystack: { enabled: boolean };
+    manual: { enabled: boolean };
+  },
   /** Maximum distance, in km, between a user's GPS fix and the community they pick. */
   'locations.verificationRadiusKm': 25,
   /** Default search radius for nearby jobs. */

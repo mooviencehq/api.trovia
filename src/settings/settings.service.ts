@@ -6,6 +6,25 @@ import { SETTING_DEFAULTS, SettingKey } from './settings.defaults';
 
 type Values = typeof SETTING_DEFAULTS;
 
+/** Shows only the last 4 characters of provider secrets in admin responses. */
+export function maskSecret(value?: string) {
+  if (!value) return '';
+  return `••••${value.slice(-4)}`;
+}
+
+export function maskProviderSecrets(value: any) {
+  if (!value || typeof value !== 'object') return value;
+  const cloove = value.cloove || {};
+  return {
+    ...value,
+    cloove: {
+      ...cloove,
+      apiKey: maskSecret(cloove.apiKey),
+      webhookSecret: maskSecret(cloove.webhookSecret),
+    },
+  };
+}
+
 /** Reads platform settings with defaults; values are cached for a few seconds. */
 @Injectable()
 export class SettingsService {
@@ -36,10 +55,10 @@ export class SettingsService {
   async all() {
     const values = await this.load();
     return Object.fromEntries(
-      (Object.keys(SETTING_DEFAULTS) as SettingKey[]).map((key) => [
-        key,
-        { value: values.has(key) ? values.get(key) : SETTING_DEFAULTS[key], default: SETTING_DEFAULTS[key], custom: values.has(key) },
-      ]),
+      (Object.keys(SETTING_DEFAULTS) as SettingKey[]).map((key) => {
+        const value = values.has(key) ? values.get(key) : SETTING_DEFAULTS[key];
+        return [key, { value: key === 'payments.providers' ? maskProviderSecrets(value) : value, default: key === 'payments.providers' ? maskProviderSecrets(SETTING_DEFAULTS[key]) : SETTING_DEFAULTS[key], custom: values.has(key) }];
+      }),
     );
   }
 

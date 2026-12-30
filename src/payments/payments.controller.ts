@@ -80,6 +80,13 @@ export class PaymentsController {
     return this.payments.handleWebhook(req.rawBody, signature, req.body);
   }
 
+  @Public()
+  @Post('webhook/cloove')
+  @ApiOperation({ summary: 'Cloove webhook receiver' })
+  clooveWebhook(@Req() req: RawBodyRequest<Request>, @Headers('cloove-signature') signature?: string) {
+    return this.payments.handleClooveWebhook(req.rawBody, signature, req.body);
+  }
+
   @Get('escrow/:jobId')
   @ApiOperation({ summary: 'Money held in escrow for a job' })
   escrow(@CurrentUser() user: AuthUser, @Param('jobId') jobId: string) {
