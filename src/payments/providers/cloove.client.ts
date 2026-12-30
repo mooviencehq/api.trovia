@@ -180,6 +180,22 @@ export class ClooveClient {
     return res;
   }
 
+  /** Public checkout endpoint: creates a one-off bank transfer account for a payment link. */
+  async startBankTransfer(reference: string) {
+    const config = await this.config();
+    const client = axios.create({
+      baseURL: config.baseUrl,
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 25000,
+    });
+    try {
+      const res = await client.post(`/api/checkout/${encodeURIComponent(reference)}/bank-transfer`, {});
+      return res.data;
+    } catch (error) {
+      throw new BadGatewayException(this.describe(error, 'Could not start bank transfer'));
+    }
+  }
+
   // ---------------------------------------------------------------- webhooks
 
   /** Cloove signs `${t}.${rawBody}` with HMAC-SHA256 and sends `t=...,v1=...`. */

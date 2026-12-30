@@ -29,6 +29,14 @@ export interface FundingCheckout {
   providerDisplayReference?: string;
 }
 
+export interface FundingBankTransfer {
+  bankName: string;
+  accountNumber: string;
+  accountName?: string;
+  bankCode?: string;
+  expiresAt?: string;
+}
+
 export type FundingState = 'PENDING' | 'SUCCESS' | 'FAILED';
 
 export interface FundingStatus {
@@ -86,6 +94,12 @@ export interface PaymentProviderAdapter {
   readonly id: ProviderId;
   isConfigured(): Promise<boolean>;
   createFunding(params: FundingParams): Promise<FundingCheckout>;
+  /** Providers that support a one-off bank transfer account for a payment link. */
+  createBankTransfer?(params: {
+    reference: string;
+    providerReference: string;
+    displayReference?: string;
+  }): Promise<FundingBankTransfer>;
   verifyFunding(providerReference: string): Promise<FundingStatus>;
   listBanks(): Promise<ProviderBank[]>;
   resolveAccount(accountNumber: string, bankCode: string): Promise<ResolvedAccount>;

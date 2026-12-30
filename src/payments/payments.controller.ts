@@ -51,9 +51,15 @@ export class PaymentsController {
   }
 
   @Post('initialize')
-  @ApiOperation({ summary: 'Top up my wallet by card (Paystack)' })
+  @ApiOperation({ summary: 'Top up my wallet through the payment provider checkout' })
   initialize(@CurrentUser('id') userId: string, @Body() dto: InitializePaymentDto) {
     return this.payments.fundWallet(userId, dto.amount, dto.callbackUrl);
+  }
+
+  @Post('initialize/bank-transfer')
+  @ApiOperation({ summary: 'Top up my wallet by bank transfer (returns a one-off account number)' })
+  initializeBankTransfer(@CurrentUser('id') userId: string, @Body() dto: InitializePaymentDto) {
+    return this.payments.fundWalletBankTransfer(userId, dto.amount, dto.callbackUrl);
   }
 
   @Get('verify/:reference')

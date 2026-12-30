@@ -106,12 +106,11 @@ export class PaymentsService {
     apprenticeshipId?: string;
     metadata: Record<string, unknown>;
     callbackUrl?: string;
+    bankTransfer?: boolean;
   }) {
     const adapter = await this.providers.active();
-    if (adapter.id === 'manual') {
-      if (adapter.id === 'manual' && !(await this.providers.isOnlineEnabled())) {
-        throw new BadRequestException('Online payments are not available right now. Top up your wallet by bank transfer instead.');
-      }
+    if (adapter.id === 'manual' && !(await this.providers.isOnlineEnabled())) {
+      throw new BadRequestException('Online payments are not available right now. Top up your wallet by bank transfer instead.');
     }
     const customer = await this.customerFor(params.userId);
     const reference = ref(params.type);
@@ -125,6 +124,17 @@ export class PaymentsService {
       redirectUrl: this.callbackUrl(params.callbackUrl),
       metadata: { userId: params.userId, ...params.metadata },
     });
+    let bankTransfer;
+    if (params.bankTransfer) {
+      if (!adapter.createBankTransfer) {
+        throw new BadRequestException('Bank transfer is not available right now. Continue to payment to pay by card.');
+      }
+      bankTransfer = await adapter.createBankTransfer({
+        reference,
+        providerReference: checkout.providerReference,
+        displayReference: checkout.providerDisplayReference,
+      });
+    }
     await this.transactionsRepo.save(
       this.transactionsRepo.create({
         reference,
@@ -141,10 +151,17 @@ export class PaymentsService {
           source: adapter.id,
           checkoutUrl: checkout.checkoutUrl,
           providerDisplayReference: checkout.providerDisplayReference,
+          ...(bankTransfer ? { bankTransfer } : {}),
         },
       }),
     );
-    return { reference, authorizationUrl: checkout.checkoutUrl, provider: adapter.id, accessCode: (checkout as any).accessCode };
+    return {
+      reference,
+      authorizationUrl: checkout.checkoutUrl,
+      provider: adapter.id,
+      accessCode: (checkout as any).accessCode,
+      ...(bankTransfer ? { bankTransfer } : {}),
+    };
   }
 
   /** Takes money from the wallet's spendable balance for an in-app payment. */
@@ -222,6 +239,20 @@ export class PaymentsService {
       amount,
       metadata: { purpose: 'wallet_funding' },
       callbackUrl,
+    });
+  }
+
+  /** Top up by bank transfer: makes a payment link and returns a one-off account number to pay into. */
+  async fundWalletBankTransfer(userId: string, amount: number, callbackUrl?: string) {
+    const minimum = await this.settings.get('payments.minimumDeposit');
+    if (amount < minimum) throw new BadRequestException(`The minimum top-up is ₦${minimum.toLocaleString()}`);
+    return this.startCardPayment({
+      userId,
+      type: TransactionType.DEPOSIT,
+      amount,
+      metadata: { purpose: 'wallet_funding' },
+      callbackUrl,
+      bankTransfer: true,
     });
   }
 

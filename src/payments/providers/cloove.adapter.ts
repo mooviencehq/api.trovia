@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Wallet } from '../../entities';
 import { ClooveClient } from './cloove.client';
 import {
+  FundingBankTransfer,
   FundingCheckout,
   FundingParams,
   FundingStatus,
@@ -77,6 +78,26 @@ export class ClooveAdapter implements PaymentProviderAdapter {
       data.shortUrl ||
       `${config.checkoutBaseUrl}/${encodeURIComponent(displayReference)}`;
     return { providerReference: String(providerReference), checkoutUrl, providerDisplayReference: displayReference };
+  }
+
+  async createBankTransfer(params: { reference: string; providerReference: string; displayReference?: string }): Promise<FundingBankTransfer> {
+    const response = await this.cloove.startBankTransfer(params.displayReference || params.providerReference);
+    const data = response?.data ?? response ?? {};
+    const account = data.account || data.bankTransfer || data.bank_transfer || data.virtualAccount || data.virtual_account || data.depositAccount || data;
+    const accountNumber =
+      account.accountNumber || account.account_number || data.accountNumber || data.account_number;
+    if (!accountNumber) throw new BadRequestException('Cloove did not return a bank transfer account number');
+    const bankName = account.bankName || account.bank_name || account.bank?.name || data.bankName || 'Bank';
+    const accountName = account.accountName || account.account_name || data.accountName || data.account_name;
+    const bankCode = account.bankCode || account.bank_code || data.bankCode || data.bank_code;
+    const expiresAt = account.expiresAt || account.expires_at || data.expiresAt || data.expires_at;
+    return {
+      bankName: String(bankName),
+      accountNumber: String(accountNumber),
+      accountName: accountName ? String(accountName) : undefined,
+      bankCode: bankCode ? String(bankCode) : undefined,
+      expiresAt: expiresAt ? String(expiresAt) : undefined,
+    };
   }
 
   async verifyFunding(providerReference: string): Promise<FundingStatus> {
