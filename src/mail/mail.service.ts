@@ -111,7 +111,7 @@ export class MailService {
         (r) => `<li style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#282433">${esc(r)}</li>`,
       )
       .join('');
-    const ctaUrl = opts.ctaUrl || this.config.get<string>('FRONTEND_URL') || 'https://trovia.ng';
+    const ctaUrl = opts.ctaUrl || this.config.get<string>('FRONTEND_URL') || 'https://gettrovia.com.ng';
     const html = this.layout({
       subject,
       heading: 'Finish updating your account',
