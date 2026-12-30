@@ -737,11 +737,11 @@ export class AdminService {
     return all;
   }
 
-  async announce(actorId: string, dto: { title: string; body: string; audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'ADMINS'; channel?: string }) {
+  async announce(actorId: string, dto: { title: string; body: string; audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'APPRENTICES' | 'ADMINS'; channel?: string }) {
     if (!dto.title?.trim() || !dto.body?.trim()) throw new BadRequestException('Add a title and a message');
-    const sent = await this.notifications.broadcast(dto.audience, { title: dto.title.trim(), body: dto.body.trim(), type: NotificationType.SYSTEM, data: { announcement: true } });
-    await this.audit(actorId, 'ANNOUNCEMENT_SENT', 'Announcement', undefined, { ...dto, sent });
-    return { sent };
+    const result = await this.notifications.broadcast(dto.audience, { title: dto.title.trim(), body: dto.body.trim(), type: NotificationType.SYSTEM, data: { announcement: true } });
+    await this.audit(actorId, 'ANNOUNCEMENT_SENT', 'Announcement', undefined, { ...dto, ...result });
+    return result;
   }
 
   async announcements(q: Page) {

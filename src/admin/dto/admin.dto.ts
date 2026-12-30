@@ -114,7 +114,7 @@ export class UpdateSettingDto {
 export class AnnouncementDto {
   @ApiProperty() @IsString() @MinLength(3) @MaxLength(120) title: string;
   @ApiProperty() @IsString() @MinLength(3) @MaxLength(2000) body: string;
-  @ApiProperty({ enum: ['ALL', 'WORKERS', 'CLIENTS', 'ADMINS'] }) @IsIn(['ALL', 'WORKERS', 'CLIENTS', 'ADMINS']) audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'ADMINS';
+  @ApiProperty({ enum: ['ALL', 'WORKERS', 'CLIENTS', 'APPRENTICES', 'ADMINS'] }) @IsIn(['ALL', 'WORKERS', 'CLIENTS', 'APPRENTICES', 'ADMINS']) audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'APPRENTICES' | 'ADMINS';
   @ApiPropertyOptional({ enum: ['in_app', 'push'] }) @IsString() @IsOptional() channel?: string;
 }
 

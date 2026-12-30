@@ -105,19 +105,20 @@ export class NotificationsService {
    * people who switched the type off are skipped. Returns how many were sent.
    */
   async broadcast(
-    audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'ADMINS',
+    audience: 'ALL' | 'WORKERS' | 'CLIENTS' | 'APPRENTICES' | 'ADMINS',
     dto: { title: string; body?: string; type?: NotificationType; data?: Record<string, unknown> },
   ) {
     const types: Record<string, AccountType[]> = {
-      ALL: [AccountType.WORKER, AccountType.CLIENT, AccountType.BOTH, AccountType.ADMIN],
+      ALL: [AccountType.WORKER, AccountType.CLIENT, AccountType.BOTH, AccountType.APPRENTICE, AccountType.ADMIN],
       WORKERS: [AccountType.WORKER, AccountType.BOTH],
       CLIENTS: [AccountType.CLIENT, AccountType.BOTH],
+      APPRENTICES: [AccountType.APPRENTICE],
       ADMINS: [AccountType.ADMIN],
     };
     const type = dto.type ?? NotificationType.SYSTEM;
     const users = await this.notifications.manager.find(User, {
       where: { accountType: In(types[audience] ?? types.ALL), status: UserStatus.ACTIVE },
-      select: { id: true, notificationPreferences: true },
+      select: { id: true, email: true, notificationPreferences: true },
     });
     const recipients = users.filter((u) => type === NotificationType.SYSTEM || u.notificationPreferences?.[type] !== false);
     for (let i = 0; i < recipients.length; i += 500) {
@@ -125,6 +126,21 @@ export class NotificationsService {
         recipients.slice(i, i + 500).map((u) => ({ userId: u.id, type, title: dto.title, body: dto.body, data: dto.data })) as any,
       );
     }
-    return recipients.length;
+    // Also send the same message by email to everyone who has an address.
+    let emailed = 0;
+    if (this.mail) {
+      const withEmail = recipients.filter((u) => u.email?.includes('@'));
+      for (let i = 0; i < withEmail.length; i += 20) {
+        await Promise.all(
+          withEmail.slice(i, i + 20).map(async (u) => {
+            await this.mail!
+              .sendNotice(u.email as string, { title: dto.title, body: dto.body || '' })
+              .catch(() => undefined);
+            emailed += 1;
+          }),
+        );
+      }
+    }
+    return { sent: recipients.length, emailed };
   }
 }
