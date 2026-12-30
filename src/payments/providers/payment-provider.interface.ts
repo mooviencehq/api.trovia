@@ -35,6 +35,9 @@ export interface FundingBankTransfer {
   accountName?: string;
   bankCode?: string;
   expiresAt?: string;
+  /** Exact amount to send, when it differs from the wallet credit because of a transfer fee. */
+  amount?: number;
+  fee?: number;
 }
 
 export type FundingState = 'PENDING' | 'SUCCESS' | 'FAILED';

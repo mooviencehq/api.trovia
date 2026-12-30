@@ -206,6 +206,24 @@ export class ClooveClient {
     }
   }
 
+  /** Public checkout endpoint: returns the active bank transfer account and its amount/fee. */
+  async checkoutPayment(reference: string, sessionId?: string) {
+    const config = await this.config();
+    const client = axios.create({
+      baseURL: config.baseUrl,
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 25000,
+    });
+    try {
+      const res = await client.get(`/api/checkout/${encodeURIComponent(reference)}/check-payment`, {
+        params: sessionId ? { session: sessionId } : undefined,
+      });
+      return res.data;
+    } catch (error) {
+      throw new BadGatewayException(this.describe(error, 'Could not check bank transfer'));
+    }
+  }
+
   // ---------------------------------------------------------------- webhooks
 
   /** Cloove signs `${t}.${rawBody}` with HMAC-SHA256 and sends `t=...,v1=...`. */

@@ -96,20 +96,44 @@ export class ClooveAdapter implements PaymentProviderAdapter {
     });
     const payload = response?.data ?? response ?? {};
     // The checkout API returns { sessionId, payment: {...} }; keep fallbacks for flat shapes.
-    const account = payload.payment || payload.account || payload.bankTransfer || payload.bank_transfer || payload;
-    const accountNumber =
-      account.accountNumber || account.account_number || payload.accountNumber || payload.account_number;
+    const payment = payload.payment || payload.account || payload.bankTransfer || payload.bank_transfer || payload;
+    const account = payment.transfer || payment;
+    const pick = (...values: any[]) => values.find((v) => v !== undefined && v !== null && v !== '');
+    let accountNumber = pick(account.accountNumber, account.account_number, payment.accountNumber, payload.accountNumber);
     if (!accountNumber) throw new BadRequestException('Cloove did not return a bank transfer account number');
-    const bankName = account.bankName || account.bank_name || account.bank?.name || 'Bank';
-    const accountName = account.accountName || account.account_name || payload.accountName || payload.account_name;
-    const bankCode = account.bankCode || account.bank_code || payload.bankCode || payload.bank_code;
-    const expiresAt = account.expiresAt || account.expires_at || payload.expiresAt || payload.expires_at;
+    let bankName = pick(account.bankName, account.bank_name, typeof account.bank === 'string' ? account.bank : account.bank?.name, payment.bankName, payment.bank_name);
+    let accountName = pick(account.accountName, account.account_name, payment.accountName, payment.account_name);
+    let bankCode = pick(account.bankCode, account.bank_code, payment.bankCode, payment.bank_code);
+    let expiresAt = pick(account.expiresAt, account.expires_at, payment.expiresAt, payment.expires_at);
+    let amount = pick(account.amount, payment.amount);
+    let fee = pick(account.fee, payment.fee);
+    // The start response can omit the bank name. Check-payment has the full transfer details.
+    if (!bankName || !accountName || !amount) {
+      try {
+        const check = await this.cloove.checkoutPayment(params.displayReference || params.providerReference, payload.sessionId);
+        const checkData = check?.data ?? check ?? {};
+        const transfer = checkData.transfer || checkData.payment?.transfer;
+        if (transfer) {
+          bankName = pick(transfer.bankName, transfer.bank_name, bankName);
+          accountName = pick(transfer.accountName, transfer.account_name, accountName);
+          accountNumber = pick(transfer.accountNumber, transfer.account_number, accountNumber);
+          bankCode = pick(transfer.bankCode, transfer.bank_code, bankCode);
+          expiresAt = pick(transfer.expiresAt, transfer.expires_at, expiresAt);
+          amount = pick(transfer.amount, amount);
+          fee = pick(transfer.fee, fee);
+        }
+      } catch {
+        // Keep the values from the start response.
+      }
+    }
     return {
-      bankName: String(bankName),
+      bankName: bankName ? String(bankName) : 'Bank',
       accountNumber: String(accountNumber),
       accountName: accountName ? String(accountName) : undefined,
       bankCode: bankCode ? String(bankCode) : undefined,
       expiresAt: expiresAt ? String(expiresAt) : undefined,
+      amount: amount != null ? Number(amount) : undefined,
+      fee: fee != null ? Number(fee) : undefined,
     };
   }
 
