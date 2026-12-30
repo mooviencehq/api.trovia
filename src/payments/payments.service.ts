@@ -802,12 +802,16 @@ export class PaymentsService {
       );
       return { status: TransactionStatus.SUCCESS, subscription: await this.activateSubscription(subscription.id) };
     }
+    // Use an in-app one-time bank transfer account when the provider supports it,
+    // so the user pays without leaving Trovia.
+    const adapter = await this.providers.active();
     const checkout = await this.startCardPayment({
       userId,
       type: TransactionType.SUBSCRIPTION,
       amount,
       metadata: { plan, subscriptionId: subscription.id },
       callbackUrl,
+      bankTransfer: !!adapter.createBankTransfer,
     });
     subscription.providerRef = checkout.reference;
     await this.subscriptionsRepo.save(subscription);
