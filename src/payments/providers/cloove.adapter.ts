@@ -80,17 +80,30 @@ export class ClooveAdapter implements PaymentProviderAdapter {
     return { providerReference: String(providerReference), checkoutUrl, providerDisplayReference: displayReference };
   }
 
-  async createBankTransfer(params: { reference: string; providerReference: string; displayReference?: string }): Promise<FundingBankTransfer> {
-    const response = await this.cloove.startBankTransfer(params.displayReference || params.providerReference);
-    const data = response?.data ?? response ?? {};
-    const account = data.account || data.bankTransfer || data.bank_transfer || data.virtualAccount || data.virtual_account || data.depositAccount || data;
+  async createBankTransfer(params: {
+    reference: string;
+    providerReference: string;
+    displayReference?: string;
+    amount?: number;
+    customer?: { name?: string; email?: string; phone?: string };
+  }): Promise<FundingBankTransfer> {
+    const customerName = params.customer?.name || 'Trovia customer';
+    const response = await this.cloove.startBankTransfer(params.displayReference || params.providerReference, {
+      customerName,
+      email: params.customer?.email || undefined,
+      phoneNumber: params.customer?.phone || undefined,
+      amount: params.amount ? Math.round(params.amount) : undefined,
+    });
+    const payload = response?.data ?? response ?? {};
+    // The checkout API returns { sessionId, payment: {...} }; keep fallbacks for flat shapes.
+    const account = payload.payment || payload.account || payload.bankTransfer || payload.bank_transfer || payload;
     const accountNumber =
-      account.accountNumber || account.account_number || data.accountNumber || data.account_number;
+      account.accountNumber || account.account_number || payload.accountNumber || payload.account_number;
     if (!accountNumber) throw new BadRequestException('Cloove did not return a bank transfer account number');
-    const bankName = account.bankName || account.bank_name || account.bank?.name || data.bankName || 'Bank';
-    const accountName = account.accountName || account.account_name || data.accountName || data.account_name;
-    const bankCode = account.bankCode || account.bank_code || data.bankCode || data.bank_code;
-    const expiresAt = account.expiresAt || account.expires_at || data.expiresAt || data.expires_at;
+    const bankName = account.bankName || account.bank_name || account.bank?.name || 'Bank';
+    const accountName = account.accountName || account.account_name || payload.accountName || payload.account_name;
+    const bankCode = account.bankCode || account.bank_code || payload.bankCode || payload.bank_code;
+    const expiresAt = account.expiresAt || account.expires_at || payload.expiresAt || payload.expires_at;
     return {
       bankName: String(bankName),
       accountNumber: String(accountNumber),

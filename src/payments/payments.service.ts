@@ -133,6 +133,8 @@ export class PaymentsService {
         reference,
         providerReference: checkout.providerReference,
         displayReference: checkout.providerDisplayReference,
+        amount: params.amount,
+        customer,
       });
     }
     await this.transactionsRepo.save(

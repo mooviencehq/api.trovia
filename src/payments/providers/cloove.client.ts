@@ -3,6 +3,13 @@ import axios, { AxiosInstance, Method } from 'axios';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { SettingsService } from '../../settings/settings.service';
 
+/** Hosted checkout lives at /pay/:reference; older settings saved the invalid /checkout path. */
+export function normalizeCheckoutBaseUrl(value?: string) {
+  const url = (value || '').trim().replace(/\/$/, '');
+  if (!url || url === 'https://app.clooveai.com/checkout') return 'https://app.clooveai.com/pay';
+  return url;
+}
+
 export interface ClooveConfig {
   apiKey: string;
   webhookSecret: string;
@@ -24,7 +31,7 @@ export class ClooveClient {
       apiKey: cloove.apiKey || '',
       webhookSecret: cloove.webhookSecret || '',
       baseUrl: (cloove.baseUrl || 'https://api.clooveai.com').replace(/\/$/, ''),
-      checkoutBaseUrl: (cloove.checkoutBaseUrl || 'https://app.clooveai.com/checkout').replace(/\/$/, ''),
+      checkoutBaseUrl: normalizeCheckoutBaseUrl(cloove.checkoutBaseUrl),
       enabled: cloove.enabled !== false,
       testMode: !!cloove.testMode,
     };
@@ -181,7 +188,10 @@ export class ClooveClient {
   }
 
   /** Public checkout endpoint: creates a one-off bank transfer account for a payment link. */
-  async startBankTransfer(reference: string) {
+  async startBankTransfer(
+    reference: string,
+    body: { customerName: string; email?: string; phoneNumber?: string; amount?: number },
+  ) {
     const config = await this.config();
     const client = axios.create({
       baseURL: config.baseUrl,
@@ -189,7 +199,7 @@ export class ClooveClient {
       timeout: 25000,
     });
     try {
-      const res = await client.post(`/api/checkout/${encodeURIComponent(reference)}/bank-transfer`, {});
+      const res = await client.post(`/api/checkout/${encodeURIComponent(reference)}/bank-transfer`, body);
       return res.data;
     } catch (error) {
       throw new BadGatewayException(this.describe(error, 'Could not start bank transfer'));

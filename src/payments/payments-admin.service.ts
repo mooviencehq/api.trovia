@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditLog, Transaction, TransactionStatus, TransactionType } from '../entities';
 import { SettingsService, maskProviderSecrets } from '../settings/settings.service';
-import { ClooveClient } from './providers/cloove.client';
+import { ClooveClient, normalizeCheckoutBaseUrl } from './providers/cloove.client';
 import { PaymentProvidersService } from './providers/payment-providers.service';
 import { PaymentsService } from './payments.service';
 
@@ -70,7 +70,7 @@ export class PaymentsAdminService {
           webhookSecret: masked.cloove?.webhookSecret || '',
           webhookSecretSet: !!cloove.webhookSecret,
           baseUrl: cloove.baseUrl || 'https://api.clooveai.com',
-          checkoutBaseUrl: cloove.checkoutBaseUrl || 'https://app.clooveai.com/checkout',
+          checkoutBaseUrl: normalizeCheckoutBaseUrl(cloove.checkoutBaseUrl),
           enabled: cloove.enabled !== false,
           testMode: !!cloove.testMode,
           configured: !!(cloove.apiKey && cloove.enabled !== false),
@@ -104,7 +104,7 @@ export class PaymentsAdminService {
       }
       if (c.baseUrl !== undefined) next.cloove.baseUrl = c.baseUrl.trim() || 'https://api.clooveai.com';
       if (c.checkoutBaseUrl !== undefined) {
-        next.cloove.checkoutBaseUrl = c.checkoutBaseUrl.trim() || 'https://app.clooveai.com/checkout';
+        next.cloove.checkoutBaseUrl = c.checkoutBaseUrl.trim() || 'https://app.clooveai.com/pay';
       }
       if (c.enabled !== undefined) next.cloove.enabled = !!c.enabled;
       if (c.testMode !== undefined) next.cloove.testMode = !!c.testMode;

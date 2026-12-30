@@ -28,7 +28,7 @@ export const SETTING_DEFAULTS = {
       apiKey: '',
       webhookSecret: '',
       baseUrl: 'https://api.clooveai.com',
-      checkoutBaseUrl: 'https://app.clooveai.com/checkout',
+      checkoutBaseUrl: 'https://app.clooveai.com/pay',
       enabled: true,
       testMode: false,
     },

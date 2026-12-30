@@ -99,6 +99,8 @@ export interface PaymentProviderAdapter {
     reference: string;
     providerReference: string;
     displayReference?: string;
+    amount?: number;
+    customer?: FundingCustomer;
   }): Promise<FundingBankTransfer>;
   verifyFunding(providerReference: string): Promise<FundingStatus>;
   listBanks(): Promise<ProviderBank[]>;
