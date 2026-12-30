@@ -47,10 +47,8 @@ export class NotificationsService {
     );
     // Mirror the in-app notification to email when the user has an address.
     if (user?.email && this.mail) {
-      const subject = dto.title;
       const body = dto.body || '';
-      const html = `<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6">${body.replace(/\n/g, '<br/>')}</p>`;
-      void this.mail.sendEmail(user.email, subject, html, body).catch(() => undefined);
+      void this.mail.sendNotice(user.email, { title: dto.title, body }).catch(() => undefined);
     }
     return saved;
   }

@@ -26,6 +26,7 @@ import { PaymentProvidersService } from './providers/payment-providers.service';
 import { ClooveClient } from './providers/cloove.client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
+import { MailService, type MailRow } from '../mail/mail.service';
 
 export type PaySource = 'wallet' | 'card';
 const PAID_PLANS = [SubscriptionPlan.PROFESSIONAL, SubscriptionPlan.BUSINESS];
@@ -55,6 +56,7 @@ export class PaymentsService {
     private readonly config: ConfigService,
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
+    private readonly mail: MailService,
   ) {}
 
   // ---------------------------------------------------------------- helpers
@@ -348,7 +350,11 @@ export class PaymentsService {
         await this.notify(transaction.userId, 'Wallet funded', `₦${transaction.amount.toLocaleString()} was added to your wallet.`);
         break;
       case TransactionType.ESCROW_DEPOSIT:
-        await this.notify(transaction.userId, 'Escrow funded', `₦${transaction.amount.toLocaleString()} is now held safely for this job.`, { jobId: transaction.jobId });
+        if (meta.purpose === 'escrow_split' && meta.split?.workerId) {
+          await this.applyJobSplit(transaction.userId, transaction.jobId, meta.split);
+        } else {
+          await this.notify(transaction.userId, 'Escrow funded', `₦${transaction.amount.toLocaleString()} is now held safely for this job.`, { jobId: transaction.jobId });
+        }
         break;
       case TransactionType.SUBSCRIPTION:
         await this.activateSubscription(meta.subscriptionId);
@@ -368,6 +374,7 @@ export class PaymentsService {
         await this.notify(transaction.userId, 'Invoice paid', `₦${transaction.amount.toLocaleString()} paid.`);
         break;
     }
+    await this.receipt(transaction);
     return { status: transaction.status, type: transaction.type, transaction };
   }
 
@@ -577,6 +584,7 @@ export class PaymentsService {
       return { message: 'Withdrawal failed', transaction };
     }
     await this.notify(userId, 'Withdrawal started', `₦${amount.toLocaleString()} is on its way to your bank account.`);
+    await this.receipt(transaction);
     return { message: 'Withdrawal initiated', transaction };
   }
 
@@ -598,7 +606,11 @@ export class PaymentsService {
     for (const t of rows) {
       const amount = Number(t.amount);
       if (t.type === TransactionType.ESCROW_DEPOSIT) deposited += amount;
-      if (t.type === TransactionType.ESCROW_RELEASE || t.type === TransactionType.COMMISSION) released += amount;
+      if (t.type === TransactionType.ESCROW_RELEASE || t.type === TransactionType.COMMISSION) {
+        // Agent monitoring fees are not escrow money; never count them against held funds.
+        if ((t.metadata as any)?.kind === 'agent_fee') continue;
+        released += amount;
+      }
       if (t.type === TransactionType.REFUND) refunded += amount;
     }
     return { deposited, released, refunded, held: deposited - released - refunded };
@@ -634,6 +646,7 @@ export class PaymentsService {
         }),
       );
       await this.notify(clientId, 'Escrow funded', `₦${amount.toLocaleString()} from your wallet is now held for ${job.title}.`, { jobId });
+      await this.receipt(transaction);
       return { status: TransactionStatus.SUCCESS, transaction, escrow: await this.escrowHeld(jobId) };
     }
     return this.startCardPayment({
@@ -644,6 +657,114 @@ export class PaymentsService {
       metadata: { purpose: 'escrow' },
       callbackUrl,
     });
+  }
+
+  /**
+   * Pays for a job using the agreed materials + workmanship split. Materials go to the artisan
+   * straight away; workmanship stays in escrow until the client approves the work. If agent
+   * monitoring was requested, its fee is added on top and kept by Trovia.
+   */
+  async fundJobSplit(clientId: string, jobId: string, source: PaySource = 'card', callbackUrl?: string) {
+    const job = await this.ownedJob(clientId, jobId);
+    if ([JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.ARCHIVED].includes(job.status)) {
+      throw new BadRequestException('This job is closed');
+    }
+    const materialsCost = Number(job.materialsCost) || 0;
+    const workmanshipCost = Number(job.workmanshipCost) || 0;
+    if (materialsCost + workmanshipCost <= 0) {
+      throw new BadRequestException('Agree the materials and workmanship costs first');
+    }
+    const accepted = await this.applications.find({ where: { jobId, status: ApplicationStatus.ACCEPTED } });
+    if (!accepted.length) throw new BadRequestException('Accept a worker before funding the job');
+    if (accepted.length > 1) throw new BadRequestException('Split funding works with one hired worker. Release payments separately.');
+    const workerId = accepted[0].workerId;
+    const agentFee = job.agentMonitoring ? Number(job.agentFee) || (await this.settings.get('fees.agentFee')) : 0;
+    const split = { materialsCost, workmanshipCost, agentFee, workerId };
+    const total = materialsCost + workmanshipCost + agentFee;
+    if (source === 'wallet') {
+      await this.debitWallet(clientId, total);
+      const transaction = await this.transactionsRepo.save(
+        this.transactionsRepo.create({
+          reference: ref('ESCROW'),
+          userId: clientId,
+          jobId,
+          type: TransactionType.ESCROW_DEPOSIT,
+          status: TransactionStatus.SUCCESS,
+          amount: total,
+          provider: 'wallet',
+          metadata: { source: 'wallet', purpose: 'escrow_split', split },
+        }),
+      );
+      await this.applyJobSplit(clientId, jobId, split);
+      await this.receipt(transaction);
+      return { status: TransactionStatus.SUCCESS, transaction, escrow: await this.escrowHeld(jobId) };
+    }
+    return this.startCardPayment({
+      userId: clientId,
+      type: TransactionType.ESCROW_DEPOSIT,
+      amount: total,
+      jobId,
+      metadata: { purpose: 'escrow_split', split },
+      callbackUrl,
+    });
+  }
+
+  /** Releases the materials share to the artisan and records the agent fee (if any). */
+  private async applyJobSplit(
+    clientId: string,
+    jobId: string,
+    split: { materialsCost: number; workmanshipCost: number; agentFee: number; workerId: string },
+  ) {
+    const job = await this.jobs.findOne({ where: { id: jobId } });
+    const workerId = split.workerId;
+    const materials = Number(split.materialsCost) || 0;
+    const workmanship = Number(split.workmanshipCost) || 0;
+    const agentFee = Number(split.agentFee) || 0;
+    if (agentFee > 0) {
+      await this.transactionsRepo.save(
+        this.transactionsRepo.create({
+          reference: `AGENT-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
+          userId: clientId,
+          jobId,
+          type: TransactionType.COMMISSION,
+          status: TransactionStatus.SUCCESS,
+          amount: agentFee,
+          provider: 'platform',
+          metadata: { kind: 'agent_fee', jobId, workerId },
+        }),
+      );
+    }
+    if (materials > 0) {
+      await this.creditWallet(workerId, materials);
+      await this.users.manager.increment(WorkerProfile, { userId: workerId }, 'totalEarnings', materials);
+      const txn = await this.transactionsRepo.save(
+        this.transactionsRepo.create({
+          reference: `MATERIALS-${Date.now()}-${workerId.slice(0, 6)}`,
+          userId: workerId,
+          jobId,
+          type: TransactionType.ESCROW_RELEASE,
+          status: TransactionStatus.SUCCESS,
+          amount: materials,
+          provider: 'escrow',
+          metadata: { kind: 'materials', gross: materials, commission: 0, clientId },
+        }),
+      );
+      await this.receipt(txn);
+      await this.notify(
+        workerId,
+        'Materials payment released',
+        `₦${materials.toLocaleString()} for materials${job ? ` on ${job.title}` : ''} is now in your wallet.`,
+        { jobId },
+      );
+    }
+    await this.notify(
+      clientId,
+      'Escrow funded',
+      `₦${workmanship.toLocaleString()} for workmanship${job ? ` on ${job.title}` : ''} is held in escrow.${
+        materials ? ` ₦${materials.toLocaleString()} for materials was released to your pro.` : ''
+      }${agentFee ? ` A Trovia agent will monitor the job (₦${agentFee.toLocaleString()} fee).` : ''}`,
+      { jobId },
+    );
   }
 
   /** Commission depends on the worker's plan: paid plans get the reduced rate. */
@@ -681,7 +802,7 @@ export class PaymentsService {
     await this.creditWallet(workerId, workerAmount);
     await this.users.manager.increment(WorkerProfile, { userId: workerId }, 'totalEarnings', workerAmount);
     const stamp = Date.now();
-    await this.transactionsRepo.save([
+    const saved = await this.transactionsRepo.save([
       this.transactionsRepo.create({
         reference: `ESCROW-RELEASE-${stamp}-${workerId.slice(0, 6)}`,
         userId: workerId,
@@ -704,6 +825,7 @@ export class PaymentsService {
       }),
     ]);
     await this.notify(workerId, 'Payment released', `₦${workerAmount.toLocaleString()} for ${job.title} is now in your wallet.`, { jobId });
+    await this.receipt(saved[0]);
     return { workerAmount, commission, rate };
   }
 
@@ -748,6 +870,7 @@ export class PaymentsService {
       promotionDays: await this.settings.get('fees.promotionDays'),
       minimumDeposit: await this.settings.get('payments.minimumDeposit'),
       minimumWithdrawal: await this.settings.get('payments.minimumWithdrawal'),
+      agentFee: await this.settings.get('fees.agentFee'),
       cardPaymentsEnabled: await this.providers.isOnlineEnabled(),
       activeProvider: (await this.providers.active()).id,
       current,
@@ -789,7 +912,7 @@ export class PaymentsService {
       const reference = ref('SUBSCRIPTION');
       subscription.providerRef = reference;
       await this.subscriptionsRepo.save(subscription);
-      await this.transactionsRepo.save(
+      const txn = await this.transactionsRepo.save(
         this.transactionsRepo.create({
           reference,
           userId,
@@ -800,7 +923,9 @@ export class PaymentsService {
           metadata: { plan, subscriptionId: subscription.id, source: 'wallet' },
         }),
       );
-      return { status: TransactionStatus.SUCCESS, subscription: await this.activateSubscription(subscription.id) };
+      const activated = await this.activateSubscription(subscription.id);
+      await this.receipt(txn);
+      return { status: TransactionStatus.SUCCESS, subscription: activated };
     }
     // Use an in-app one-time bank transfer account when the provider supports it,
     // so the user pays without leaving Trovia.
@@ -977,5 +1102,81 @@ export class PaymentsService {
 
   private notify(userId: string, title: string, body: string, data?: Record<string, unknown>) {
     return this.notifications.create(userId, { type: NotificationType.PAYMENT, title, body, data });
+  }
+
+  /** Emails a standard receipt for a payment, payout or withdrawal. Never blocks the payment. */
+  private async receipt(
+    transaction: Transaction,
+    extra: { kind?: 'payment' | 'withdrawal'; title?: string; items?: { label: string; value: string }[]; rows?: MailRow[]; note?: string } = {},
+  ) {
+    try {
+      const user = await this.users.findOne({
+        where: { id: transaction.userId },
+        select: { id: true, email: true, fullName: true },
+      });
+      if (!user?.email) return;
+      const meta = (transaction.metadata ?? {}) as any;
+      const labels: Partial<Record<TransactionType, { title: string; kind: 'payment' | 'withdrawal' }>> = {
+        [TransactionType.DEPOSIT]: { title: 'Wallet top-up', kind: 'payment' },
+        [TransactionType.ESCROW_DEPOSIT]: { title: 'Escrow payment', kind: 'payment' },
+        [TransactionType.SUBSCRIPTION]: { title: 'Plan payment', kind: 'payment' },
+        [TransactionType.FEATURED_LISTING]: { title: 'Job promotion', kind: 'payment' },
+        [TransactionType.APPRENTICESHIP_FEE]: { title: 'Apprenticeship payment', kind: 'payment' },
+        [TransactionType.ESCROW_RELEASE]: {
+          title: meta.kind === 'materials' ? 'Materials payment' : 'Workmanship payment',
+          kind: 'payment',
+        },
+        [TransactionType.REFUND]: { title: 'Escrow refund', kind: 'payment' },
+        [TransactionType.WITHDRAWAL]: { title: 'Withdrawal to bank', kind: 'withdrawal' },
+      };
+      const cfg = labels[transaction.type];
+      if (!cfg) return;
+      const providers: Record<string, string> = {
+        wallet: 'Trovia wallet',
+        escrow: 'Trovia escrow',
+        cloove: 'Cloove',
+        paystack: 'Paystack',
+        platform: 'Trovia',
+        manual: 'Bank transfer',
+      };
+      const fmt = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+      const items = [...(extra.items || [])];
+      const rows: MailRow[] = [...(extra.rows || [])];
+      if (transaction.jobId) {
+        const job = await this.jobs.findOne({ where: { id: transaction.jobId }, select: { id: true, title: true } });
+        if (job) rows.unshift(['Job', job.title]);
+      }
+      if (transaction.type === TransactionType.ESCROW_DEPOSIT && meta.split) {
+        if (meta.split.materialsCost > 0) items.push({ label: 'Materials (released to your pro)', value: fmt(Number(meta.split.materialsCost)) });
+        if (meta.split.workmanshipCost > 0) items.push({ label: 'Workmanship (held in escrow)', value: fmt(Number(meta.split.workmanshipCost)) });
+        if (meta.split.agentFee > 0) items.push({ label: 'Trovia agent monitoring', value: fmt(Number(meta.split.agentFee)) });
+      }
+      if (transaction.type === TransactionType.ESCROW_RELEASE && meta.gross && meta.commission) {
+        items.push({ label: 'Job payment', value: fmt(Number(meta.gross)) });
+        items.push({ label: 'Platform fee', value: `-${fmt(Number(meta.commission))}` });
+      }
+      if (transaction.type === TransactionType.SUBSCRIPTION && meta.plan) {
+        rows.unshift(['Plan', String(meta.plan).toLowerCase().replace(/^./, (c) => c.toUpperCase())]);
+      }
+      if (transaction.type === TransactionType.WITHDRAWAL) {
+        if (meta.bankName) rows.push(['Bank', meta.bankName]);
+        if (meta.account) rows.push(['Account', `••••${meta.account}`]);
+      }
+      await this.mail.sendReceipt(user.email, {
+        name: user.fullName?.split(' ')[0],
+        kind: extra.kind || cfg.kind,
+        title: extra.title || cfg.title,
+        amount: Number(transaction.amount),
+        status: transaction.status,
+        reference: transaction.reference,
+        date: transaction.createdAt || new Date(),
+        method: providers[transaction.provider] || transaction.provider,
+        items: items.length ? items : undefined,
+        rows,
+        note: extra.note,
+      });
+    } catch {
+      // A receipt failure must never stop or undo a payment.
+    }
   }
 }

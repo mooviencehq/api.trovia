@@ -20,6 +20,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { AdminController } from './admin.controller';
 import { JobsModule } from '../jobs/jobs.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { UsersModule } from '../users/users.module';
 import { AdminService } from './admin.service';
 
 @Module({
@@ -27,6 +28,7 @@ import { AdminService } from './admin.service';
     NotificationsModule,
     JobsModule,
     PaymentsModule,
+    UsersModule,
     TypeOrmModule.forFeature([
       User,
       Job,

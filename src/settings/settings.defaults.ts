@@ -15,6 +15,10 @@ export const SETTING_DEFAULTS = {
   /** Price in naira to promote a job, by visibility. */
   'fees.promotionPrices': { FEATURED: 3000, URGENT: 2000, SPONSORED: 5000 } as Record<string, number>,
   'fees.promotionDays': 7,
+  /** Extra fee in naira when a client asks a Trovia agent to monitor a job. */
+  'fees.agentFee': 5000,
+  /** Days before the same user gets another "finish your account" reminder email. */
+  'profiles.reminderDays': 7,
   /** Smallest wallet top-up and withdrawal, in naira. */
   'payments.minimumDeposit': 100,
   'payments.minimumWithdrawal': 1000,

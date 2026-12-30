@@ -6,10 +6,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
-import { AccountType, Application, ApplicationStatus, ClientProfile, SavedSearch, Job, JobAttachment, JobSkill, JobStatus, JobVisibility, NotificationType, RecentlyViewed, User, WorkerProfile } from '../entities';
+import { AccountType, Application, ApplicationStatus, ClientProfile, SavedSearch, Job, JobAttachment, JobProgressUpdate, JobSkill, JobStatus, JobVisibility, NotificationType, RecentlyViewed, User, WorkerProfile } from '../entities';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { CreateJobDto, JobQueryDto, UpdateJobDto } from './dto/jobs.dto';
+import { AddJobProgressDto, AgreeJobPriceDto, CreateJobDto, JobQueryDto, UpdateJobDto } from './dto/jobs.dto';
 import { relationsOf } from '../common/utils/relations';
 import { SettingsService } from '../settings/settings.service';
 
@@ -23,6 +23,7 @@ const JOB_RELATIONS = [
   'skills',
   'skills.skill',
   'attachments',
+  'progress',
 ];
 
 function reference() {
@@ -44,6 +45,7 @@ export class JobsService {
     @InjectRepository(Job) private readonly jobs: Repository<Job>,
     @InjectRepository(JobSkill) private readonly jobSkills: Repository<JobSkill>,
     @InjectRepository(JobAttachment) private readonly jobAttachments: Repository<JobAttachment>,
+    @InjectRepository(JobProgressUpdate) private readonly progressRepo: Repository<JobProgressUpdate>,
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Application) private readonly applications: Repository<Application>,
     private readonly payments: PaymentsService,
@@ -420,6 +422,81 @@ export class JobsService {
       });
     }
     return { job: await this.jobs.findOne({ where: { id }, relations: relationsOf(JOB_RELATIONS) }), payout };
+  }
+
+  /**
+   * Client and hired pro agree the price split: materials + workmanship. Optionally adds a Trovia
+   * agent to monitor the job. Materials are paid out when the job is funded; workmanship is held.
+   */
+  async agreePrice(clientId: string, id: string, dto: AgreeJobPriceDto) {
+    const job = await this.ownedJob(clientId, id);
+    if ([JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.ARCHIVED].includes(job.status)) {
+      throw new BadRequestException('This job is closed');
+    }
+    const materials = Math.max(0, Math.round(Number(dto.materialsCost) || 0));
+    const workmanship = Math.max(0, Math.round(Number(dto.workmanshipCost) || 0));
+    if (materials + workmanship <= 0) {
+      throw new BadRequestException('Enter the cost of materials or workmanship');
+    }
+    const hired = await this.applications.find({ where: { jobId: id, status: ApplicationStatus.ACCEPTED } });
+    if (!hired.length) throw new BadRequestException('Hire a pro first, then agree the price with them');
+    const agentFee = await this.settings.get('fees.agentFee');
+    job.materialsCost = materials;
+    job.workmanshipCost = workmanship;
+    job.agentMonitoring = !!dto.agentMonitoring;
+    job.agentFee = job.agentMonitoring ? agentFee : 0;
+    job.agreedAt = new Date();
+    await this.jobs.save(job);
+    for (const app of hired) {
+      await this.notifications.create(app.workerId, {
+        type: NotificationType.SYSTEM,
+        title: 'Price split agreed',
+        body: `For “${job.title}”: materials ₦${materials.toLocaleString()} and workmanship ₦${workmanship.toLocaleString()}. Materials are paid to you when the client funds the job; workmanship is held in escrow until the work is approved.`,
+        data: { jobId: job.id },
+      });
+    }
+    return this.jobs.findOne({ where: { id }, relations: relationsOf(JOB_RELATIONS) });
+  }
+
+  /** Hired pro posts photos, videos or a note to show the client how the work is going. */
+  async addProgress(workerId: string, id: string, dto: AddJobProgressDto) {
+    const job = await this.jobs.findOne({ where: { id } });
+    if (!job) throw new NotFoundException('Job not found');
+    const hired = await this.applications.findOne({
+      where: { jobId: id, workerId, status: ApplicationStatus.ACCEPTED },
+    });
+    if (!hired) throw new ForbiddenException('Only the hired pro can post progress for this job');
+    if (![JobStatus.OPEN, JobStatus.IN_PROGRESS].includes(job.status)) {
+      throw new BadRequestException('Progress can only be posted on an active job');
+    }
+    const note = (dto.note || '').trim();
+    const media = (dto.media || [])
+      .filter((m) => m?.url)
+      .map((m) => ({ url: m.url, type: m.type === 'video' ? 'video' : 'image' }));
+    if (!note && !media.length) throw new BadRequestException('Add a note or at least one photo or video');
+    const update = await this.progressRepo.save(
+      this.progressRepo.create({ jobId: id, workerId, note: note || undefined, media: media.length ? media : undefined }),
+    );
+    await this.notifications.create(job.clientId, {
+      type: NotificationType.SYSTEM,
+      title: 'New job progress',
+      body: `Your pro posted an update on “${job.title}”. Open the job to see the photos and videos.`,
+      data: { jobId: job.id },
+    });
+    return update;
+  }
+
+  /** Progress updates for one job: the client, the hired pro and admins can read them. */
+  async progressFor(userId: string, accountType: string, id: string) {
+    const job = await this.jobs.findOne({ where: { id } });
+    if (!job) throw new NotFoundException('Job not found');
+    if (job.clientId !== userId && accountType !== AccountType.ADMIN) {
+      const hired = await this.applications.findOne({
+        where: { jobId: id, workerId: userId, status: ApplicationStatus.ACCEPTED },
+      });
+      if (!hired) throw new ForbiddenException('Not your job');
+    }
+    return this.progressRepo.find({ where: { jobId: id }, order: { createdAt: 'DESC' }, take: 100 });
   }
 
   /** Jobs the worker was hired for (accepted applications), optionally by job status. */

@@ -11,6 +11,7 @@ import { PaymentsService } from './payments.service';
 import {
   EscrowDepositDto,
   FeatureJobDto,
+  FundJobSplitDto,
   InitializePaymentDto,
   RefundEscrowDto,
   ReleaseEscrowDto,
@@ -112,6 +113,13 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Pay a hired worker from escrow' })
   release(@CurrentUser('id') userId: string, @Body() dto: ReleaseEscrowDto) {
     return this.payments.releaseEscrow(userId, dto.jobId, dto.workerId, dto.amount);
+  }
+
+  @Roles(AccountType.CLIENT, AccountType.BOTH)
+  @Post('escrow/fund-job')
+  @ApiOperation({ summary: 'Pay for a job with an agreed materials + workmanship split' })
+  fundJobSplit(@CurrentUser('id') userId: string, @Body() dto: FundJobSplitDto) {
+    return this.payments.fundJobSplit(userId, dto.jobId, dto.source, dto.callbackUrl);
   }
 
   @Roles(AccountType.CLIENT, AccountType.BOTH)

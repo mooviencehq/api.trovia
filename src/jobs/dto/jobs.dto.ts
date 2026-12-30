@@ -15,6 +15,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 
@@ -208,4 +209,48 @@ export class UpdateJobStatusDto {
   @ApiProperty({ enum: JobStatus })
   @IsEnum(JobStatus)
   status: JobStatus;
+}
+
+export class AgreeJobPriceDto {
+  @ApiProperty({ description: 'Cost of materials in naira (paid to the pro at funding)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  materialsCost: number;
+
+  @ApiProperty({ description: 'Cost of workmanship in naira (held in escrow until approval)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  workmanshipCost: number;
+
+  @ApiPropertyOptional({ description: 'Ask a Trovia agent to monitor the job (extra fee)' })
+  @IsBoolean()
+  @IsOptional()
+  agentMonitoring?: boolean;
+}
+
+export class ProgressMediaDto {
+  @ApiProperty()
+  @IsString()
+  url: string;
+
+  @ApiPropertyOptional({ enum: ['image', 'video'], default: 'image' })
+  @IsString()
+  @IsOptional()
+  type?: string;
+}
+
+export class AddJobProgressDto {
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  note?: string;
+
+  @ApiPropertyOptional({ type: [ProgressMediaDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProgressMediaDto)
+  @IsOptional()
+  media?: ProgressMediaDto[];
 }

@@ -60,6 +60,10 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true })
   passwordChangedAt: Date | null;
 
+  /** Last time we emailed this user to finish updating their account. */
+  @Column({ type: 'timestamptz', nullable: true })
+  profileReminderSentAt: Date | null;
+
   @Column({ default: 50 })
   trustScore: number;
 

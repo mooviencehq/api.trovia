@@ -153,6 +153,26 @@ export class Job {
   @OneToMany(() => JobAttachment, (attachment) => attachment.job, { cascade: true })
   attachments: JobAttachment[];
 
+  /** Agreed price split: materials are paid to the artisan at funding, workmanship stays in escrow. */
+  @Column({ type: 'int', nullable: true })
+  materialsCost: number;
+
+  @Column({ type: 'int', nullable: true })
+  workmanshipCost: number;
+
+  /** True when the client asked a Trovia agent to monitor this job. */
+  @Column({ default: false })
+  agentMonitoring: boolean;
+
+  @Column({ type: 'int', nullable: true })
+  agentFee: number;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  agreedAt: Date | null;
+
+  @OneToMany(() => JobProgressUpdate, (update) => update.job, { cascade: true })
+  progress: JobProgressUpdate[];
+
   @Column({ nullable: true })
   publishedAt: Date;
 
@@ -184,6 +204,33 @@ export class JobSkill {
 
   @PrimaryGeneratedColumn('uuid')
   id: string;
+}
+
+/** A photo, video or note the hired artisan posts to show the client how the work is going. */
+@Entity('job_progress_updates')
+export class JobProgressUpdate {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  jobId: string;
+
+  @ManyToOne(() => Job, (job) => job.progress, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'jobId' })
+  job: Job;
+
+  @Column()
+  workerId: string;
+
+  @Column({ type: 'text', nullable: true })
+  note: string;
+
+  /** Photos and videos of the progress: [{ url, type: 'image' | 'video' }]. */
+  @Column({ type: 'jsonb', nullable: true })
+  media: { url: string; type: string }[] | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
 }
 
 @Entity('job_attachments')

@@ -13,11 +13,14 @@ import {
   WorkerProfile,
   WorkerSkill,
 } from '../entities';
+import { MailModule } from '../mail/mail.module';
+import { ProfileRemindersService } from './profile-reminders.service';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
 @Module({
   imports: [
+    MailModule,
     TypeOrmModule.forFeature([
       User,
       WorkerProfile,
@@ -32,7 +35,7 @@ import { UsersService } from './users.service';
     ]),
   ],
   controllers: [UsersController],
-  providers: [UsersService],
-  exports: [UsersService],
+  providers: [UsersService, ProfileRemindersService],
+  exports: [UsersService, ProfileRemindersService],
 })
 export class UsersModule {}

@@ -32,6 +32,12 @@ export class EscrowDepositDto {
   @ApiPropertyOptional() @IsString() @IsOptional() callbackUrl?: string;
 }
 
+export class FundJobSplitDto {
+  @ApiProperty() @IsString() jobId: string;
+  @ApiPropertyOptional({ enum: SOURCES, default: 'card' }) @IsIn(SOURCES) @IsOptional() source?: 'wallet' | 'card';
+  @ApiPropertyOptional() @IsString() @IsOptional() callbackUrl?: string;
+}
+
 export class ReleaseEscrowDto {
   @ApiProperty() @IsString() jobId: string;
   @ApiPropertyOptional({ description: 'Which hired worker to pay (needed when several were hired)' })

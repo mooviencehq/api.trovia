@@ -11,9 +11,12 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AccountType, JobStatus } from '../entities';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
+  AddJobProgressDto,
+  AgreeJobPriceDto,
   CreateJobDto,
   JobQueryDto,
   UpdateJobDto,
@@ -59,6 +62,26 @@ export class JobsController {
   @ApiOperation({ summary: 'Get a job by id, reference or slug' })
   findOne(@Param('id') id: string, @Query('userId') userId?: string) {
     return this.jobs.findOne(id, userId);
+  }
+
+  @Get(':id/progress')
+  @ApiOperation({ summary: 'Photos, videos and notes posted by the hired pro' })
+  progress(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.jobs.progressFor(user.id, user.accountType, id);
+  }
+
+  @Roles(AccountType.WORKER, AccountType.BOTH)
+  @Post(':id/progress')
+  @ApiOperation({ summary: 'Post a progress update (note, photos, videos) as the hired pro' })
+  addProgress(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() dto: AddJobProgressDto) {
+    return this.jobs.addProgress(userId, id, dto);
+  }
+
+  @Roles(AccountType.CLIENT, AccountType.BOTH, AccountType.ADMIN)
+  @Post(':id/agreement')
+  @ApiOperation({ summary: 'Agree the price split: materials + workmanship (+ optional agent monitoring)' })
+  agreePrice(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() dto: AgreeJobPriceDto) {
+    return this.jobs.agreePrice(userId, id, dto);
   }
 
   @ApiBearerAuth('access-token')

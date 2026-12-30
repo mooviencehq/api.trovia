@@ -263,4 +263,10 @@ export class AdminController {
   announce(@CurrentUser('id') actor: string, @Body() dto: AnnouncementDto) {
     return this.admin.announce(actor, dto);
   }
+
+  @Post('users/profile-reminders')
+  @ApiOperation({ summary: 'Email users with incomplete accounts to update them now' })
+  profileReminders(@CurrentUser('id') actor: string) {
+    return this.admin.sendProfileReminders(actor);
+  }
 }

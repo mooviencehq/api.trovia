@@ -34,6 +34,7 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { JobsService } from '../jobs/jobs.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ProfileRemindersService } from '../users/profile-reminders.service';
 
 type Page = { page?: number; limit?: number };
 const REVENUE_TYPES = [TransactionType.COMMISSION, TransactionType.SUBSCRIPTION, TransactionType.FEATURED_LISTING];
@@ -83,6 +84,7 @@ export class AdminService {
     private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
     private readonly jobsService: JobsService,
+    private readonly profileReminders: ProfileRemindersService,
   ) {}
 
   private audit(actorId: string | undefined, action: string, entity: string, entityId?: string, metadata?: unknown) {
@@ -759,5 +761,12 @@ export class AdminService {
   /** Users without any profile picture or verified badge yet (for nudges). */
   incompleteProfiles() {
     return this.users.count({ where: { avatarUrl: IsNull(), accountType: Not(AccountType.ADMIN) } });
+  }
+
+  /** Emails every user whose account is still incomplete to finish updating it. */
+  async sendProfileReminders(actorId: string) {
+    const outcome = await this.profileReminders.sendReminders({ force: true });
+    await this.audit(actorId, 'PROFILE_REMINDERS_SENT', 'User', 'bulk', outcome);
+    return outcome;
   }
 }
