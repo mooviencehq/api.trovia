@@ -67,10 +67,31 @@ export class PaymentsService {
     return wallet;
   }
 
-  /** Paystack returns the user here; only URLs on our own frontend are accepted. */
+  /** Frontend origins we trust for payment return links (main site + legacy domains). */
+  private allowedFrontends(): string[] {
+    const raw = [
+      this.config.get<string>('FRONTEND_URL') || '',
+      this.config.get<string>('FRONTEND_URLS') || '',
+      this.config.get<string>('CORS_ORIGINS') || '',
+    ].join(',');
+    return raw
+      .split(',')
+      .map((o) => o.trim().replace(/\/$/, ''))
+      .filter(Boolean);
+  }
+
+  /** Paystack returns the user here; only URLs on our own frontends are accepted. */
   private callbackUrl(requested?: string) {
     const frontend = (this.config.get<string>('FRONTEND_URL') || '').replace(/\/$/, '');
-    if (requested && frontend && requested.startsWith(frontend)) return requested;
+    const allowed = this.allowedFrontends();
+    if (requested) {
+      try {
+        const origin = new URL(requested).origin;
+        if (allowed.some((base) => new URL(base).origin === origin)) return requested;
+      } catch {
+        // Ignore malformed callback URLs and use the default below.
+      }
+    }
     return this.config.get<string>('PAYSTACK_CALLBACK_URL') || (frontend ? `${frontend}/payments/callback` : undefined);
   }
 
