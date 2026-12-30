@@ -485,10 +485,19 @@ export class PaymentsService {
     return this.providers.listBanks();
   }
 
+  async resolveBankAccount(accountNumber: string, bankCode: string) {
+    const resolved = await this.providers.resolveAccount(accountNumber, bankCode);
+    return {
+      accountNumber: resolved.accountNumber || accountNumber,
+      accountName: resolved.accountName,
+      bankCode,
+    };
+  }
+
   async updateBankAccount(userId: string, dto: UpdateBankAccountDto) {
     const adapter = await this.providers.active();
     const wallet = await this.ensureWallet(userId);
-    const resolved = await adapter.resolveAccount(dto.accountNumber, dto.bankCode);
+    const resolved = await this.providers.resolveAccount(dto.accountNumber, dto.bankCode);
     const accountName = dto.accountName || resolved.accountName;
     if (!accountName) throw new BadRequestException('Could not confirm the account name for this bank account');
     const banks: { name: string; code: string }[] = await adapter.listBanks().catch(() => [] as { name: string; code: string }[]);

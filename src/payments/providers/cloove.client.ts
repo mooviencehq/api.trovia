@@ -77,7 +77,16 @@ export class ClooveClient {
     if (axios.isAxiosError(error)) {
       const body = error.response?.data as { message?: string; error?: string } | undefined;
       const message = body?.message || body?.error;
-      if (message) return `Cloove: ${message}`;
+      if (message) {
+        const scope = /missing required scope:\s*([a-z0-9:_-]+)/i.exec(message)?.[1];
+        if (scope) {
+          return `Cloove API key is missing the "${scope}" scope. Add this scope to the key in Cloove, then try again.`;
+        }
+        if (/live_key_required/i.test(message)) {
+          return 'Cloove needs a live key for payouts. Replace the test key in Admin → Payment providers.';
+        }
+        return `Cloove: ${message}`;
+      }
       if (error.response?.status) return `Cloove request failed (${error.response.status})`;
     }
     return fallback;

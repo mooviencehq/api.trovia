@@ -51,6 +51,23 @@ export class PaymentProvidersService {
    * Bank list for withdrawals. Uses the active provider, keeps the last good list for a day,
    * and falls back to Paystack bank codes when the active provider is down.
    */
+  /** Resolve an account name with the active provider, falling back to Paystack when configured. */
+  async resolveAccount(accountNumber: string, bankCode: string) {
+    const adapter = await this.active();
+    try {
+      return await adapter.resolveAccount(accountNumber, bankCode);
+    } catch (error) {
+      if (adapter.id !== 'paystack' && (await this.paystack.isConfigured())) {
+        try {
+          return await this.paystack.resolveAccount(accountNumber, bankCode);
+        } catch {
+          // Return the active provider's error below.
+        }
+      }
+      throw error;
+    }
+  }
+
   async listBanks(): Promise<ProviderBank[]> {
     const adapter = await this.active();
     try {

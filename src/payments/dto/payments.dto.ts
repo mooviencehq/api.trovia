@@ -79,6 +79,16 @@ export class FeatureJobDto {
   @ApiPropertyOptional() @IsString() @IsOptional() callbackUrl?: string;
 }
 
+export class ResolveBankAccountDto {
+  @ApiProperty({ example: '0123456789' })
+  @Matches(/^\d{10}$/, { message: 'Account number must be 10 digits' })
+  accountNumber: string;
+
+  @ApiProperty({ example: '058', description: 'Bank code' })
+  @IsString()
+  bankCode: string;
+}
+
 export class UpdateBankAccountDto {
   @ApiProperty({ example: '0123456789' })
   @Matches(/^\d{10}$/, { message: 'Account number must be 10 digits' })

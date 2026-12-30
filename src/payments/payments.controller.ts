@@ -14,6 +14,7 @@ import {
   InitializePaymentDto,
   RefundEscrowDto,
   ReleaseEscrowDto,
+  ResolveBankAccountDto,
   SubscribeDto,
   TransactionsQueryDto,
   UpdateBankAccountDto,
@@ -124,6 +125,12 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Banks available for withdrawals' })
   banks() {
     return this.payments.banks();
+  }
+
+  @Post('bank-account/resolve')
+  @ApiOperation({ summary: 'Look up the account name before saving a bank account' })
+  resolveBankAccount(@Body() dto: ResolveBankAccountDto) {
+    return this.payments.resolveBankAccount(dto.accountNumber, dto.bankCode);
   }
 
   @Patch('bank-account')
