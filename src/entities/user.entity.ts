@@ -101,6 +101,10 @@ export class User {
   @JoinColumn({ name: 'communityId' })
   community: Community;
 
+  /** Free-text street or area typed by the user when their community is not in the list. */
+  @Column({ type: 'text', nullable: true })
+  address: string | null;
+
   @Column({ default: false })
   locationVerified: boolean;
 

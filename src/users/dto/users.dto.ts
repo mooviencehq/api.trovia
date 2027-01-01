@@ -31,6 +31,11 @@ export class UpdateUserDto {
   phone?: string;
 
   @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  address?: string;
+
+  @ApiPropertyOptional()
   @IsUrl()
   @IsOptional()
   avatarUrl?: string;
@@ -139,6 +144,12 @@ export class AddSkillDto {
   @IsString()
   @IsOptional()
   level?: string;
+}
+
+export class SuggestSkillDto {
+  @ApiProperty({ example: 'Solar inverter repair' })
+  @IsString()
+  name: string;
 }
 
 export class PortfolioItemDto {

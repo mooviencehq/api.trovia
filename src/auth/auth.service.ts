@@ -161,6 +161,7 @@ export class AuthService {
       lgaId: dto.lgaId,
       wardId: dto.wardId,
       communityId: dto.communityId,
+      address: dto.address?.trim() || null,
       latitude: dto.latitude,
       longitude: dto.longitude,
       locationVerified,

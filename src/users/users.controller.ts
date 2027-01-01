@@ -15,6 +15,7 @@ import { Public } from '../common/decorators/public.decorator';
 import {
   AddSkillDto,
   CreateSavedSearchDto,
+  SuggestSkillDto,
   UpdateApprenticeProfileDto,
   PortfolioItemDto,
   UpdateClientProfileDto,
@@ -58,6 +59,7 @@ export class UsersController {
       lgaId: string;
       wardId?: string;
       communityId?: string;
+      address?: string;
       latitude?: number;
       longitude?: number;
     },
@@ -96,6 +98,12 @@ export class UsersController {
   @ApiOperation({ summary: 'Add a skill to my worker profile' })
   addSkill(@CurrentUser('id') userId: string, @Body() dto: AddSkillDto) {
     return this.users.addSkill(userId, dto);
+  }
+
+  @Post('me/skill-suggestions')
+  @ApiOperation({ summary: 'Suggest a skill that is missing from the list' })
+  suggestSkill(@CurrentUser('id') userId: string, @Body() dto: SuggestSkillDto) {
+    return this.users.suggestSkill(userId, dto);
   }
 
   @Delete('me/skills/:skillId')

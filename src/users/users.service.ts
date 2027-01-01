@@ -20,6 +20,7 @@ import {
   SavedJob,
   SavedSearch,
   Skill,
+  SkillSuggestion,
   User,
   Wallet,
   WorkerProfile,
@@ -29,6 +30,7 @@ import {
   AddSkillDto,
   CreateSavedSearchDto,
   PortfolioItemDto,
+  SuggestSkillDto,
   UpdateApprenticeProfileDto,
   UpdateClientProfileDto,
   UpdateUserDto,
@@ -61,6 +63,7 @@ export class UsersService {
     @InjectRepository(ClientProfile) private readonly clientProfiles: Repository<ClientProfile>,
     @InjectRepository(WorkerSkill) private readonly workerSkills: Repository<WorkerSkill>,
     @InjectRepository(Skill) private readonly skills: Repository<Skill>,
+    @InjectRepository(SkillSuggestion) private readonly skillSuggestions: Repository<SkillSuggestion>,
     @InjectRepository(PortfolioItem) private readonly portfolio: Repository<PortfolioItem>,
     @InjectRepository(SavedJob) private readonly savedJobsRepo: Repository<SavedJob>,
     @InjectRepository(SavedSearch) private readonly savedSearchesRepo: Repository<SavedSearch>,
@@ -106,6 +109,7 @@ export class UsersService {
       phone,
       notificationPreferences,
       socialProviderId,
+      address,
       latitude,
       longitude,
       ...safe
@@ -131,6 +135,7 @@ export class UsersService {
       fullName: dto.fullName ?? user.fullName,
       email: dto.email?.toLowerCase() ?? user.email,
       phone: dto.phone ?? user.phone,
+      address: dto.address !== undefined ? (dto.address.trim() || null) : user.address,
       avatarUrl: dto.avatarUrl ?? user.avatarUrl,
       accountType: dto.accountType ?? user.accountType,
     });
@@ -140,6 +145,7 @@ export class UsersService {
       fullName: user.fullName,
       email: user.email,
       phone: user.phone,
+      address: user.address,
       avatarUrl: user.avatarUrl,
       accountType: user.accountType,
     };
@@ -232,6 +238,16 @@ export class UsersService {
     const worker = await this.ensureWorker(userId);
     await this.workerSkills.delete({ workerId: worker.id, skillId });
     return { message: 'Skill removed' };
+  }
+
+  async suggestSkill(userId: string, dto: SuggestSkillDto) {
+    const name = dto.name?.trim().replace(/\s+/g, ' ');
+    if (!name || name.length < 2) throw new BadRequestException('Enter the name of the skill');
+    if (name.length > 80) throw new BadRequestException('Skill name is too long');
+    const existing = await this.skills.findOne({ where: { name } });
+    if (existing) throw new BadRequestException('That skill is already on the list');
+    const saved = await this.skillSuggestions.save(this.skillSuggestions.create({ userId, name }));
+    return { id: saved.id, name: saved.name, message: 'Thanks. Our team will review your suggestion.' };
   }
 
   async addPortfolioItem(userId: string, dto: PortfolioItemDto) {
@@ -402,6 +418,7 @@ export class UsersService {
       lgaId: string;
       wardId?: string;
       communityId?: string;
+      address?: string;
       latitude?: number;
       longitude?: number;
     },
@@ -416,6 +433,7 @@ export class UsersService {
     // A location without a ward or community clears the previous one.
     user.wardId = dto.wardId ?? (null as unknown as string);
     user.communityId = dto.communityId ?? (null as unknown as string);
+    user.address = dto.address !== undefined ? (dto.address.trim() || null) : (user.address ?? null);
     user.latitude = dto.latitude ?? user.latitude;
     user.longitude = dto.longitude ?? user.longitude;
     // Verified only when the device's GPS fix is within the admin-set radius of the chosen community.
@@ -437,6 +455,7 @@ export class UsersService {
       lgaId: user.lgaId,
       wardId: user.wardId,
       communityId: user.communityId,
+      address: user.address,
       locationVerified: user.locationVerified,
       locationVerifiedAt: user.locationVerifiedAt,
     };

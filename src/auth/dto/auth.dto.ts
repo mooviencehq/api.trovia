@@ -70,6 +70,11 @@ export class RegisterDto {
   @IsOptional()
   communityId?: string;
 
+  @ApiPropertyOptional({ example: '12 Adeola Street, off Admiralty Way' })
+  @IsString()
+  @IsOptional()
+  address?: string;
+
   @ApiPropertyOptional()
   @IsLatitude()
   @IsOptional()

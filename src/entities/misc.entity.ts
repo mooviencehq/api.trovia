@@ -71,6 +71,29 @@ export class ExternalFeed {
   updatedAt: Date;
 }
 
+/** A skill a worker says is missing from the list, for the admin team to review. */
+@Entity('skill_suggestions')
+export class SkillSuggestion {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  userId: string;
+
+  @ManyToOne(() => User, (user) => user.id, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column()
+  name: string;
+
+  @Column({ default: 'PENDING' })
+  status: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+
 @Entity('platform_settings')
 export class PlatformSetting {
   @Column({ primary: true })

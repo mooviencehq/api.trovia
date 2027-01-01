@@ -36,6 +36,10 @@ const CATEGORIES: Seed[] = [
   { name: 'Tech & Digital', type: CategoryType.PROFESSIONAL, icon: 'laptop', description: 'Websites, design, social media and IT support.', skills: ['Web development', 'Graphic design', 'Social media management', 'IT support', 'Data entry'] },
   { name: 'Tutoring & Lessons', type: CategoryType.PROFESSIONAL, icon: 'graduation-cap', description: 'Home lessons, exam prep and skills training.', skills: ['Home tutoring', 'WAEC/JAMB prep', 'Music lessons', 'Language lessons'] },
   { name: 'Business Services', type: CategoryType.PROFESSIONAL, icon: 'briefcase', description: 'Bookkeeping, legal, real estate and consulting.', skills: ['Bookkeeping', 'Tax filing', 'CAC registration', 'Real estate agent', 'Business consulting'] },
+  { name: 'Computer Services', type: CategoryType.PROFESSIONAL, icon: 'monitor', description: 'Computer setup, repairs, networking and training.', skills: ['Computer repair', 'Software installation', 'Computer networking', 'Printer repair', 'Operating system installation', 'Computer training'] },
+  { name: 'Administrative Support', type: CategoryType.PROFESSIONAL, icon: 'clipboard-list', description: 'Virtual assistants, office admin, typing and customer support.', skills: ['Virtual assistant', 'Office administration', 'Typing and transcription', 'Email and calendar management', 'Customer support', 'Inventory management'] },
+  { name: 'Digital Services', type: CategoryType.PROFESSIONAL, icon: 'megaphone', description: 'Content, digital marketing, online stores and community management.', skills: ['Content writing', 'Copywriting', 'Digital marketing', 'Search engine optimization', 'Online store setup', 'Podcast editing', 'Community management'] },
+  { name: 'Personal Development', type: CategoryType.PROFESSIONAL, icon: 'target', description: 'Coaching, mentoring, public speaking and career guidance.', skills: ['Life coaching', 'Career coaching', 'Interview preparation', 'Public speaking coaching', 'Time management coaching', 'Mentorship'] },
 ];
 
 const slugify = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
